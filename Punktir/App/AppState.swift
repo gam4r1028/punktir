@@ -234,7 +234,7 @@ final class AppState: ObservableObject {
     }
 
     func hubStations() -> [Station] {
-        BelZhDService.hubStationIDs.compactMap { station(id: $0) }
+        RouteSearchService.hubStationIDs.compactMap { station(id: $0) }
     }
 
     var canUndoExpenseDelete: Bool { lastDeletedExpense != nil }
