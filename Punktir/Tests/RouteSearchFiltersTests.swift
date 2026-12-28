@@ -60,7 +60,6 @@ final class RouteSearchFiltersTests: XCTestCase {
 
     func testLayoverBoundaryAtRequestedMinimum() throws {
         var query = makeQuery()
-        query.transferHub = .zhlobin
 
         // Стыковка 20 минут при требовании 20 минут — вариант строится.
         query.minTransferMinutes = 20

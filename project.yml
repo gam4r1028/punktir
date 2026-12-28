@@ -41,7 +41,10 @@ targets:
     sources:
       - path: Punktir
         excludes:
-          - Resources
+          - Resources/Assets.xcassets
+          - Resources/Info.plist
+          - Resources/Punktir.entitlements
+          - Resources/PunktirLiveActivity.entitlements
           - Tests
           - UITests
           - scripts
@@ -53,8 +56,6 @@ targets:
           - LiveActivity/Info.plist
     resources:
       - path: Punktir/Resources/Assets.xcassets
-      - path: Punktir/Resources/stations.json
-      - path: Punktir/Resources/routes.json
     info:
       path: Punktir/Resources/Info.plist
       properties:
