@@ -1,0 +1,46 @@
+[
+  {
+    "id": "svetlogorsk",
+    "name": "Светлогорск-на-Березине",
+    "shortName": "Светлогорск",
+    "expressCode": "2100217",
+    "esrCode": null,
+    "latitude": 52.630939,
+    "longitude": 29.7149888,
+    "city": "Светлогорск",
+    "isCustom": false
+  },
+  {
+    "id": "zhlobin",
+    "name": "Жлобин",
+    "shortName": "Жлобин",
+    "expressCode": "2100080",
+    "esrCode": null,
+    "latitude": 52.8901755,
+    "longitude": 30.0367368,
+    "city": "Жлобин",
+    "isCustom": false
+  },
+  {
+    "id": "kalinkovichi",
+    "name": "Калинковичи",
+    "shortName": "Калинковичи",
+    "expressCode": "2100090",
+    "esrCode": null,
+    "latitude": 52.1389775,
+    "longitude": 29.3134736,
+    "city": "Калинковичи",
+    "isCustom": false
+  },
+  {
+    "id": "gomel",
+    "name": "Гомель",
+    "shortName": "Гомель",
+    "expressCode": "2100100",
+    "esrCode": null,
+    "latitude": 52.4306959,
+    "longitude": 30.9907826,
+    "city": "Гомель",
+    "isCustom": false
+  }
+]

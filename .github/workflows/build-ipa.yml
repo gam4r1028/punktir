@@ -1,0 +1,604 @@
+name: Build IPA
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      export_method:
+        description: "Метод экспорта подписанного IPA (нужны подходящие сертификат и профили)"
+        type: choice
+        default: app-store-connect
+        options:
+          - app-store-connect
+          - release-testing
+          - debugging
+          - ad-hoc
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-ipa-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # -------------------------------------------------------------------------
+  # Unit-тесты — обязательный гейт для сборки архива.
+  # -------------------------------------------------------------------------
+  unit-tests:
+    name: Unit tests (PunktirTests)
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        shell: bash
+        run: |
+          set -euo pipefail
+          current="$(xcode-select -p 2>/dev/null || true)"
+          major=""
+          if [ -n "$current" ] && [ -x "$current/usr/bin/xcodebuild" ]; then
+            major="$("$current/usr/bin/xcodebuild" -version 2>/dev/null | awk '/^Xcode /{split($2,v,"."); print v[1]}' || true)"
+          fi
+          if [ -z "$major" ] || [ "$major" -lt 26 ]; then
+            candidate="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+            if [ -z "$candidate" ]; then
+              echo "::error::Требуется Xcode 26 или новее с iOS 26 SDK (API Liquid Glass из iOS 26)."
+              ls -d /Applications/Xcode*.app || true
+              exit 1
+            fi
+            sudo xcode-select -s "$candidate/Contents/Developer"
+          fi
+          xcodebuild -version
+
+      - name: Validate bundled resources
+        run: python3 scripts/validate_resources.py
+
+      - name: Install XcodeGen and generate project
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+          xcodegen generate --spec project.yml
+
+      - name: Run unit tests on iOS Simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          SIM_UDID="$(python3 scripts/select_simulator.py)"
+          echo "Симулятор: $SIM_UDID"
+          xcodebuild test \
+            -project Punktir.xcodeproj \
+            -scheme Punktir \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -derivedDataPath build/DerivedData \
+            -only-testing:PunktirTests \
+            -resultBundlePath build/UnitTests.xcresult
+
+      - name: Upload unit test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unit-test-results
+          path: build/UnitTests.xcresult
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # -------------------------------------------------------------------------
+  # UI-дымовой тест. На первом этапе не блокирует сборку IPA.
+  # -------------------------------------------------------------------------
+  ui-tests:
+    name: UI smoke tests (PunktirUITests)
+    runs-on: macos-26
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        shell: bash
+        run: |
+          set -euo pipefail
+          current="$(xcode-select -p 2>/dev/null || true)"
+          major=""
+          if [ -n "$current" ] && [ -x "$current/usr/bin/xcodebuild" ]; then
+            major="$("$current/usr/bin/xcodebuild" -version 2>/dev/null | awk '/^Xcode /{split($2,v,"."); print v[1]}' || true)"
+          fi
+          if [ -z "$major" ] || [ "$major" -lt 26 ]; then
+            candidate="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+            if [ -z "$candidate" ]; then
+              echo "::error::Требуется Xcode 26 или новее с iOS 26 SDK (API Liquid Glass из iOS 26)."
+              ls -d /Applications/Xcode*.app || true
+              exit 1
+            fi
+            sudo xcode-select -s "$candidate/Contents/Developer"
+          fi
+          xcodebuild -version
+
+      - name: Install XcodeGen and generate project
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+          xcodegen generate --spec project.yml
+
+      - name: Run UI smoke tests on iOS Simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          SIM_UDID="$(python3 scripts/select_simulator.py)"
+          echo "Симулятор: $SIM_UDID"
+          xcodebuild test \
+            -project Punktir.xcodeproj \
+            -scheme Punktir \
+            -destination "platform=iOS Simulator,id=$SIM_UDID" \
+            -derivedDataPath build/DerivedData \
+            -only-testing:PunktirUITests \
+            -resultBundlePath build/UITests.xcresult
+
+      - name: Upload UI test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-test-results
+          path: build/UITests.xcresult
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # -------------------------------------------------------------------------
+  # Определение режима подписи по секретам (без выполнения на раннере macOS).
+  #   asc    — App Store Connect API key (автоматическая подпись)
+  #   manual — .p12 сертификат + два .mobileprovision профиля
+  #   none   — секретов нет, собирается только неподписанный IPA
+  # -------------------------------------------------------------------------
+  signing-check:
+    name: Detect signing mode
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.detect.outputs.mode }}
+    steps:
+      - name: Detect signing mode from secrets
+        id: detect
+        shell: bash
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_TEAM_ID: ${{ secrets.ASC_TEAM_ID }}
+          MANUAL_TEAM_ID: ${{ secrets.TEAM_ID }}
+          APP_CERT_P12_BASE64: ${{ secrets.APP_CERT_P12_BASE64 }}
+          APP_CERT_PASSWORD: ${{ secrets.APP_CERT_PASSWORD }}
+          APP_PROFILE_BASE64: ${{ secrets.APP_PROFILE_BASE64 }}
+          WIDGET_PROFILE_BASE64: ${{ secrets.WIDGET_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          mode="none"
+          if [ -n "$ASC_KEY_ID" ] && [ -n "$ASC_ISSUER_ID" ] && [ -n "$ASC_KEY_P8" ] && [ -n "$ASC_TEAM_ID" ]; then
+            mode="asc"
+          elif [ -n "$MANUAL_TEAM_ID" ] && [ -n "$APP_CERT_P12_BASE64" ] && [ -n "$APP_CERT_PASSWORD" ] && [ -n "$APP_PROFILE_BASE64" ] && [ -n "$WIDGET_PROFILE_BASE64" ]; then
+            mode="manual"
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          case "$mode" in
+            asc) echo "Подписанная сборка: App Store Connect API key, автоматическая подпись." ;;
+            manual) echo "Подписанная сборка: .p12 сертификат и два профиля .mobileprovision." ;;
+            *) echo "Секреты подписи не заданы — будет собран только неподписанный IPA." ;;
+          esac
+
+  # -------------------------------------------------------------------------
+  # Неподписанный IPA: архив без подписи, упаковка Payload, контрольная сумма.
+  # -------------------------------------------------------------------------
+  unsigned-ipa:
+    name: Unsigned IPA
+    needs: unit-tests
+    runs-on: macos-26
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        shell: bash
+        run: |
+          set -euo pipefail
+          current="$(xcode-select -p 2>/dev/null || true)"
+          major=""
+          if [ -n "$current" ] && [ -x "$current/usr/bin/xcodebuild" ]; then
+            major="$("$current/usr/bin/xcodebuild" -version 2>/dev/null | awk '/^Xcode /{split($2,v,"."); print v[1]}' || true)"
+          fi
+          if [ -z "$major" ] || [ "$major" -lt 26 ]; then
+            candidate="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+            if [ -z "$candidate" ]; then
+              echo "::error::Требуется Xcode 26 или новее с iOS 26 SDK (API Liquid Glass из iOS 26)."
+              ls -d /Applications/Xcode*.app || true
+              exit 1
+            fi
+            sudo xcode-select -s "$candidate/Contents/Developer"
+          fi
+          xcodebuild -version
+
+      - name: Install XcodeGen and generate project
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+          xcodegen generate --spec project.yml
+
+      - name: Archive without code signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf build/Punktir.xcarchive
+          xcodebuild archive \
+            -project Punktir.xcodeproj \
+            -scheme Punktir \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath build/Punktir.xcarchive \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            DEVELOPMENT_TEAM=""
+
+      - name: Verify archive and package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="build/Punktir.xcarchive/Products/Applications/Punktir.app"
+          APPEX="$APP/PlugIns/PunktirLiveActivity.appex"
+          test -d "$APP"
+          test -f "$APP/Punktir"
+          test -d "$APPEX"
+          test -f "$APPEX/PunktirLiveActivity"
+          test -f "$APPEX/Info.plist"
+          test -f "$APP/Assets.car"
+          test -f "$APP/stations.json"
+          test -f "$APP/routes.json"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :NSSupportsLiveActivities" "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APPEX/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPointIdentifier" "$APPEX/Info.plist"
+          rm -rf build/ipa
+          mkdir -p build/ipa/Payload
+          cp -R "$APP" build/ipa/Payload/
+          (cd build/ipa && zip -qry ../Punktir-unsigned.ipa Payload)
+          test -s build/Punktir-unsigned.ipa
+          (cd build && shasum -a 256 Punktir-unsigned.ipa > SHA256SUMS.txt)
+          cat build/SHA256SUMS.txt
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Punktir-unsigned-ipa
+          path: |
+            build/Punktir-unsigned.ipa
+            build/SHA256SUMS.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Attach unsigned IPA to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Пунктир ${{ github.ref_name }}"
+          body: |
+            Сборка приложения «Пунктир» из GitHub Actions.
+
+            **Неподписанный IPA** — `Punktir-unsigned.ipa` (контрольная сумма в `SHA256SUMS.txt`).
+            Это архив без сертификатов Apple: перед установкой на iPhone его нужно подписать
+            самостоятельно (например, своим сертификатом разработчика и профилем или через
+            инструменты вроде AltStore/SideStore).
+
+            Приложение не является официальным сервисом БЖД, не покупает билеты и не гарантирует
+            актуальность расписания: встроенный снимок собран вручную 27.12.2026 и не является
+            live-данными. Перед покупкой проверяйте расписание и билеты на https://pass.rw.by/.
+          files: |
+            build/Punktir-unsigned.ipa
+            build/SHA256SUMS.txt
+          fail_on_unmatched_files: true
+
+  # -------------------------------------------------------------------------
+  # Подписанный IPA. Запускается только при наличии секретов подписи.
+  # Путь не проверен на реальном аккаунте Apple — см. README.
+  # -------------------------------------------------------------------------
+  signed-ipa:
+    name: Signed IPA
+    needs: [unsigned-ipa, signing-check]
+    if: ${{ !cancelled() && needs['unsigned-ipa'].result == 'success' && needs.signing-check.outputs.mode != 'none' }}
+    runs-on: macos-26
+    timeout-minutes: 75
+    permissions:
+      contents: write
+    env:
+      SIGNING_MODE: ${{ needs.signing-check.outputs.mode }}
+      EXPORT_METHOD: ${{ inputs.export_method || 'app-store-connect' }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+      ASC_TEAM_ID: ${{ secrets.ASC_TEAM_ID }}
+      MANUAL_TEAM_ID: ${{ secrets.TEAM_ID }}
+      APP_CERT_P12_BASE64: ${{ secrets.APP_CERT_P12_BASE64 }}
+      APP_CERT_PASSWORD: ${{ secrets.APP_CERT_PASSWORD }}
+      APP_PROFILE_BASE64: ${{ secrets.APP_PROFILE_BASE64 }}
+      WIDGET_PROFILE_BASE64: ${{ secrets.WIDGET_PROFILE_BASE64 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        shell: bash
+        run: |
+          set -euo pipefail
+          current="$(xcode-select -p 2>/dev/null || true)"
+          major=""
+          if [ -n "$current" ] && [ -x "$current/usr/bin/xcodebuild" ]; then
+            major="$("$current/usr/bin/xcodebuild" -version 2>/dev/null | awk '/^Xcode /{split($2,v,"."); print v[1]}' || true)"
+          fi
+          if [ -z "$major" ] || [ "$major" -lt 26 ]; then
+            candidate="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+            if [ -z "$candidate" ]; then
+              echo "::error::Требуется Xcode 26 или новее с iOS 26 SDK (API Liquid Glass из iOS 26)."
+              ls -d /Applications/Xcode*.app || true
+              exit 1
+            fi
+            sudo xcode-select -s "$candidate/Contents/Developer"
+          fi
+          xcodebuild -version
+
+      - name: Install XcodeGen and generate project
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+          xcodegen generate --spec project.yml
+
+      - name: Prepare signing assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORK="$RUNNER_TEMP/punktir-signing"
+          rm -rf "$WORK"
+          mkdir -p "$WORK"
+          chmod 700 "$WORK"
+          echo "SIGNING_WORK=$WORK" >> "$GITHUB_ENV"
+
+          if [ "$SIGNING_MODE" = "asc" ]; then
+            KEY_PATH="$WORK/AuthKey_${ASC_KEY_ID}.p8"
+            if printf '%s' "$ASC_KEY_P8" | grep -q "BEGIN PRIVATE KEY"; then
+              printf '%s\n' "$ASC_KEY_P8" > "$KEY_PATH"
+            else
+              printf '%s' "$ASC_KEY_P8" | base64 -D -o "$KEY_PATH"
+            fi
+            chmod 600 "$KEY_PATH"
+            test -s "$KEY_PATH"
+            grep -q "BEGIN PRIVATE KEY" "$KEY_PATH"
+            echo "ASC_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+            echo "Режим подписи: App Store Connect API key (команда $ASC_TEAM_ID)."
+          else
+            KEYCHAIN_PATH="$WORK/signing.keychain-db"
+            KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+            security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+            security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+            CERT_PATH="$WORK/certificate.p12"
+            printf '%s' "$APP_CERT_P12_BASE64" | base64 -D -o "$CERT_PATH"
+            security import "$CERT_PATH" -P "$APP_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+            rm -f "$CERT_PATH"
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH" >/dev/null
+            security list-keychains -d user -s "$KEYCHAIN_PATH"
+            IDENTITY_NAME="$(security find-identity -v -p codesigning "$KEYCHAIN_PATH" | awk -F'"' '/1\)/ {print $2; exit}')"
+            if [ -z "$IDENTITY_NAME" ]; then
+              echo "::error::В импортированном .p12 не найден сертификат подписи кода."
+              security find-identity -v -p codesigning "$KEYCHAIN_PATH" || true
+              exit 1
+            fi
+            echo "IDENTITY_NAME=$IDENTITY_NAME" >> "$GITHUB_ENV"
+            echo "KEYCHAIN_PATH=$KEYCHAIN_PATH" >> "$GITHUB_ENV"
+
+            mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+            APP_PROFILE_PATH="$HOME/Library/MobileDevice/Provisioning Profiles/punktir-app.mobileprovision"
+            WIDGET_PROFILE_PATH="$HOME/Library/MobileDevice/Provisioning Profiles/punktir-widget.mobileprovision"
+            printf '%s' "$APP_PROFILE_BASE64" | base64 -D -o "$APP_PROFILE_PATH"
+            printf '%s' "$WIDGET_PROFILE_BASE64" | base64 -D -o "$WIDGET_PROFILE_PATH"
+            security cms -D -i "$APP_PROFILE_PATH" > "$WORK/app-profile.plist"
+            security cms -D -i "$WIDGET_PROFILE_PATH" > "$WORK/widget-profile.plist"
+
+            APP_PROFILE_UUID="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$WORK/app-profile.plist")"
+            WIDGET_PROFILE_UUID="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$WORK/widget-profile.plist")"
+            APP_PROFILE_TEAM="$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$WORK/app-profile.plist")"
+            WIDGET_PROFILE_TEAM="$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$WORK/widget-profile.plist")"
+            APP_PROFILE_BUNDLE="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$WORK/app-profile.plist")"
+            WIDGET_PROFILE_BUNDLE="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$WORK/widget-profile.plist")"
+
+            if [ "$APP_PROFILE_TEAM" != "$MANUAL_TEAM_ID" ] || [ "$WIDGET_PROFILE_TEAM" != "$MANUAL_TEAM_ID" ]; then
+              echo "::error::TeamIdentifier профилей не совпадает с секретом TEAM_ID."
+              exit 1
+            fi
+            if [ "$APP_PROFILE_BUNDLE" != "${MANUAL_TEAM_ID}.by.punktir.app" ]; then
+              echo "::error::Профиль приложения должен быть выпущен для by.punktir.app."
+              exit 1
+            fi
+            if [ "$WIDGET_PROFILE_BUNDLE" != "${MANUAL_TEAM_ID}.by.punktir.app.liveactivity" ]; then
+              echo "::error::Профиль расширения должен быть выпущен для by.punktir.app.liveactivity."
+              exit 1
+            fi
+
+            echo "APP_PROFILE_UUID=$APP_PROFILE_UUID" >> "$GITHUB_ENV"
+            echo "WIDGET_PROFILE_UUID=$WIDGET_PROFILE_UUID" >> "$GITHUB_ENV"
+            echo "APP_PROFILE_PATH=$APP_PROFILE_PATH" >> "$GITHUB_ENV"
+            echo "WIDGET_PROFILE_PATH=$WIDGET_PROFILE_PATH" >> "$GITHUB_ENV"
+            echo "Режим подписи: ручной сертификат и профили (app=$APP_PROFILE_UUID, widget=$WIDGET_PROFILE_UUID)."
+          fi
+
+      - name: Configure provisioning in generated project and write ExportOptions
+        shell: bash
+        run: |
+          set -euo pipefail
+          PLIST="build/ExportOptions.plist"
+          mkdir -p build
+          rm -f "$PLIST"
+          if [ "$SIGNING_MODE" = "asc" ]; then
+            python3 scripts/configure_signing.py \
+              --project Punktir.xcodeproj/project.pbxproj \
+              --app-profile "" \
+              --widget-profile ""
+            plutil -create xml1 "$PLIST"
+            /usr/libexec/PlistBuddy -c "Add :method string ${EXPORT_METHOD}" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Add :signingStyle string automatic" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Add :teamID string ${ASC_TEAM_ID}" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Add :destination string export" "$PLIST"
+          else
+            python3 scripts/configure_signing.py \
+              --project Punktir.xcodeproj/project.pbxproj \
+              --app-profile "$APP_PROFILE_UUID" \
+              --widget-profile "$WIDGET_PROFILE_UUID"
+            plutil -create xml1 "$PLIST"
+            /usr/libexec/PlistBuddy -c "Add :method string ${EXPORT_METHOD}" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Add :signingStyle string manual" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Add :teamID string ${MANUAL_TEAM_ID}" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Add :signingCertificate string ${IDENTITY_NAME}" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Add :provisioningProfiles dict" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:by.punktir.app string ${APP_PROFILE_UUID}" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Add :provisioningProfiles:by.punktir.app.liveactivity string ${WIDGET_PROFILE_UUID}" "$PLIST"
+            /usr/libexec/PlistBuddy -c "Add :destination string export" "$PLIST"
+          fi
+          plutil -lint "$PLIST"
+          plutil -p "$PLIST" | sed -E 's/(teamID|signingCertificate) => .*/\1 => <скрыто>/'
+
+      - name: Archive with code signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf build/Punktir.xcarchive
+          if [ "$SIGNING_MODE" = "asc" ]; then
+            xcodebuild archive \
+              -project Punktir.xcodeproj \
+              -scheme Punktir \
+              -configuration Release \
+              -destination "generic/platform=iOS" \
+              -archivePath build/Punktir.xcarchive \
+              -derivedDataPath build/DerivedData \
+              -allowProvisioningUpdates \
+              -authenticationKeyPath "$ASC_KEY_PATH" \
+              -authenticationKeyID "$ASC_KEY_ID" \
+              -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+              DEVELOPMENT_TEAM="$ASC_TEAM_ID" \
+              CODE_SIGN_STYLE=Automatic
+          else
+            xcodebuild archive \
+              -project Punktir.xcodeproj \
+              -scheme Punktir \
+              -configuration Release \
+              -destination "generic/platform=iOS" \
+              -archivePath build/Punktir.xcarchive \
+              -derivedDataPath build/DerivedData \
+              DEVELOPMENT_TEAM="$MANUAL_TEAM_ID" \
+              CODE_SIGN_STYLE=Manual \
+              CODE_SIGN_IDENTITY="$IDENTITY_NAME"
+          fi
+
+      - name: Export and verify signed IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf build/export build/signed-check
+          if [ "$SIGNING_MODE" = "asc" ]; then
+            xcodebuild -exportArchive \
+              -archivePath build/Punktir.xcarchive \
+              -exportPath build/export \
+              -exportOptionsPlist build/ExportOptions.plist \
+              -allowProvisioningUpdates \
+              -authenticationKeyPath "$ASC_KEY_PATH" \
+              -authenticationKeyID "$ASC_KEY_ID" \
+              -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          else
+            xcodebuild -exportArchive \
+              -archivePath build/Punktir.xcarchive \
+              -exportPath build/export \
+              -exportOptionsPlist build/ExportOptions.plist
+          fi
+          IPA_SRC="$(find build/export -maxdepth 2 -name '*.ipa' -type f | head -n 1)"
+          if [ -z "$IPA_SRC" ]; then
+            echo "::error::Экспорт архива не создал IPA."
+            find build/export -maxdepth 4 -print || true
+            exit 1
+          fi
+          cp "$IPA_SRC" build/Punktir-signed.ipa
+          test -s build/Punktir-signed.ipa
+          (cd build && shasum -a 256 Punktir-signed.ipa > SHA256SUMS-signed.txt)
+          cat build/SHA256SUMS-signed.txt
+
+          mkdir -p build/signed-check
+          (cd build/signed-check && unzip -q ../Punktir-signed.ipa)
+          APP="build/signed-check/Payload/Punktir.app"
+          test -d "$APP/PlugIns/PunktirLiveActivity.appex"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          echo "Подпись и вложенное расширение Live Activity проверены."
+          rm -rf build/signed-check
+
+      - name: Upload signed IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Punktir-signed-ipa
+          path: |
+            build/Punktir-signed.ipa
+            build/SHA256SUMS-signed.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Attach signed IPA to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            build/Punktir-signed.ipa
+            build/SHA256SUMS-signed.txt
+          append_body: true
+          body: |
+            **Подписанный IPA** — `Punktir-signed.ipa` (контрольная сумма в `SHA256SUMS-signed.txt`).
+            Подпись выполнена в CI с использованием секретов репозитория. Устанавливайте только
+            на устройства, учтённые в профиле подписи; для App Store используйте загрузку через
+            Transporter/Xcode Cloud или соответствующий метод экспорта.
+          fail_on_unmatched_files: true
+
+      - name: Clean signing material
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          if [ -n "${KEYCHAIN_PATH:-}" ]; then
+            security delete-keychain "$KEYCHAIN_PATH" 2>/dev/null || true
+          fi
+          if [ -n "${APP_PROFILE_PATH:-}" ]; then rm -f "$APP_PROFILE_PATH"; fi
+          if [ -n "${WIDGET_PROFILE_PATH:-}" ]; then rm -f "$WIDGET_PROFILE_PATH"; fi
+          if [ -n "${SIGNING_WORK:-}" ]; then rm -rf "$SIGNING_WORK"; fi
+          rm -f build/ExportOptions.plist
+          echo "Временные материалы подписи удалены."

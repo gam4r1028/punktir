@@ -1,0 +1,178 @@
+name: Punktir
+options:
+  bundleIdPrefix: by.punktir
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "26.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+  defaultConfig: Debug
+
+configs:
+  Debug: debug
+  Release: release
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    SUPPORTS_MACCATALYST: NO
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    SWIFT_STRICT_CONCURRENCY: minimal
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+    SWIFT_EMIT_LOC_STRINGS: YES
+  configs:
+    Debug:
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+      SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+    Release:
+      SWIFT_COMPILATION_MODE: wholemodule
+      SWIFT_OPTIMIZATION_LEVEL: "-O"
+
+targets:
+  Punktir:
+    type: application
+    platform: iOS
+    sources:
+      - path: Punktir
+        excludes:
+          - Resources
+          - Tests
+          - UITests
+          - scripts
+          - LiveActivity/PunktirLiveActivity.swift
+          - LiveActivity/PunktirWidgetBundle.swift
+          # Каталог ресурсов и Info.plist расширения принадлежат только widget-таргету:
+          # иначе в основном бандле получились бы два Assets.car и два Info.plist.
+          - LiveActivity/Assets.xcassets
+          - LiveActivity/Info.plist
+    resources:
+      - path: Punktir/Resources/Assets.xcassets
+      - path: Punktir/Resources/stations.json
+      - path: Punktir/Resources/routes.json
+    info:
+      path: Punktir/Resources/Info.plist
+      properties:
+        CFBundleDisplayName: Пунктир
+        CFBundleName: Punktir
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        LSRequiresIPhoneOS: true
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: LaunchLogo
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIRequiresFullScreen: true
+        NSSupportsLiveActivities: true
+        NSSupportsLiveActivitiesFrequentUpdates: false
+        NSLocationWhenInUseUsageDescription: "Пунктир сопоставляет ваше местоположение с маршрутом, показывает ближайшие станции и расстояние до вокзала. Геолокация не передаётся автоматически."
+        NSLocationAlwaysAndWhenInUseUsageDescription: "Фоновое отслеживание используется только если вы включили его в настройках, чтобы обновлять этап поездки и Live Activity. Его можно отключить в любой момент."
+        UIBackgroundModes:
+          - location
+        NSPhotoLibraryUsageDescription: "Пунктир добавляет выбранные фотографии в локальный дневник поездки. Фотографии не загружаются в сеть."
+        ITSAppUsesNonExemptEncryption: false
+        CFBundleURLTypes:
+          - CFBundleTypeRole: Editor
+            CFBundleURLName: by.punktir.app
+            CFBundleURLSchemes:
+              - punktir
+        LSApplicationQueriesSchemes:
+          - comgooglemaps
+          - maps
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: by.punktir.app
+        PRODUCT_NAME: Punktir
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS: Punktir/Resources/Punktir.entitlements
+        PROVISIONING_PROFILE_SPECIFIER: "$(PUNKTIR_APP_PROFILE)"
+    dependencies:
+      - target: PunktirLiveActivity
+        embed: true
+
+  PunktirLiveActivity:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Punktir/LiveActivity
+        excludes:
+          - Info.plist
+    info:
+      path: Punktir/LiveActivity/Info.plist
+      properties:
+        CFBundleDisplayName: "Пунктир Live"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: by.punktir.app.liveactivity
+        PRODUCT_NAME: PunktirLiveActivity
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        CODE_SIGN_ENTITLEMENTS: Punktir/Resources/PunktirLiveActivity.entitlements
+        PROVISIONING_PROFILE_SPECIFIER: "$(PUNKTIR_WIDGET_PROFILE)"
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME: WidgetBackground
+
+  PunktirTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Punktir/Tests
+    dependencies:
+      - target: Punktir
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: by.punktir.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Punktir.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Punktir"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+
+  PunktirUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: Punktir/UITests
+    dependencies:
+      - target: Punktir
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: by.punktir.app.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Punktir
+
+schemes:
+  Punktir:
+    build:
+      targets:
+        Punktir: all
+        PunktirLiveActivity: all
+        PunktirTests: [test]
+        PunktirUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: true
+      targets:
+        - name: PunktirTests
+          parallelizable: false
+        - name: PunktirUITests
+          parallelizable: false
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
