@@ -470,7 +470,7 @@ struct TicketConfirmSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Отмена") { dismiss() }
-                        .foregroundStyle(Theme.secondaryTextColor)
+                        .foregroundStyle(Color.secondaryTextColor)
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
