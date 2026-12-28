@@ -136,7 +136,6 @@ struct MainTabsView: View {
             .frame(height: 52)
             .padding(.horizontal, 2)
             .contentShape(Capsule())
-        }
     }
 
     private func select(_ tab: AppTab) {
