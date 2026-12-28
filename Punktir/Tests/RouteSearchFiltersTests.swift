@@ -64,7 +64,14 @@ final class RouteSearchFiltersTests: XCTestCase {
 
         // Стыковка 20 минут при требовании 20 минут — вариант строится.
         query.minTransferMinutes = 20
-        let twenty = RouteSearchService.search(snapshot: makeLayoverSnapshot(secondDepartureMinute: 20), query: query)
+        let snapshot = makeLayoverSnapshot(secondDepartureMinute: 20)
+        let first = try XCTUnwrap(snapshot.segments.first)
+        let second = try XCTUnwrap(snapshot.segments.dropFirst().first)
+        XCTAssertEqual(first.dayKey, query.outboundDayKey)
+        XCTAssertTrue(first.isAvailableForSale)
+        XCTAssertEqual(RouteOption.minutes(from: first.arrival, to: second.departure), 20)
+
+        let twenty = RouteSearchService.search(snapshot: snapshot, query: query)
         XCTAssertEqual(twenty.outboundLegsCount, 1)
         XCTAssertEqual(twenty.options.count, 1)
         let option = try XCTUnwrap(twenty.options.first)

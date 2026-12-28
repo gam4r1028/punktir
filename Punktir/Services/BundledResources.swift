@@ -13,8 +13,8 @@ enum BundledResources {
         Station(id: "gomel", name: "Гомель", shortName: "Гомель", expressCode: "2100100", esrCode: nil, latitude: 52.4306959, longitude: 30.9907826, city: "Гомель")
     ]
 
-    static func loadStations(bundle: Bundle = Bundle(for: BundledResourcesBundleToken.self)) -> [Station] {
-        guard let url = bundle.url(forResource: "stations", withExtension: "json"),
+    static func loadStations(bundle: Bundle? = nil) -> [Station] {
+        guard let url = resourceURL(named: "stations", bundle: bundle),
               let data = try? Data(contentsOf: url),
               let stations = try? JSONDecoder().decode([Station].self, from: data),
               !stations.isEmpty else {
@@ -23,8 +23,8 @@ enum BundledResources {
         return stations
     }
 
-    static func loadSnapshot(bundle: Bundle = Bundle(for: BundledResourcesBundleToken.self)) -> ScheduleSnapshot {
-        guard let url = bundle.url(forResource: "routes", withExtension: "json"),
+    static func loadSnapshot(bundle: Bundle? = nil) -> ScheduleSnapshot {
+        guard let url = resourceURL(named: "routes", bundle: bundle),
               let data = try? Data(contentsOf: url),
               let snapshot = try? PunktirJSON.decode(ScheduleSnapshot.self, from: data) else {
             return ScheduleSnapshot(
@@ -36,5 +36,18 @@ enum BundledResources {
             )
         }
         return snapshot
+    }
+
+    private static func resourceURL(named name: String, bundle: Bundle?) -> URL? {
+        let bundles = bundle.map { [$0] } ?? (
+            [Bundle(for: BundledResourcesBundleToken.self), .main] + Bundle.allBundles + Bundle.allFrameworks
+        )
+        for candidate in bundles {
+            if let url = candidate.url(forResource: name, withExtension: "json")
+                ?? candidate.url(forResource: name, withExtension: "json", subdirectory: "Resources") {
+                return url
+            }
+        }
+        return nil
     }
 }
