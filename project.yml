@@ -52,10 +52,12 @@ targets:
           # иначе в основном бандле получились бы два Assets.car и два Info.plist.
           - LiveActivity/Assets.xcassets
           - LiveActivity/Info.plist
-    resources:
       - path: Punktir/Resources/Assets.xcassets
+        buildPhase: resources
       - path: Punktir/Resources/stations.json
+        buildPhase: resources
       - path: Punktir/Resources/routes.json
+        buildPhase: resources
     info:
       path: Punktir/Resources/Info.plist
       properties:
