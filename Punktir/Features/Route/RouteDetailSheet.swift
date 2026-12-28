@@ -341,7 +341,7 @@ struct RouteDetailSheet: View {
         }
         return delta > 0
             ? "Новый маршрут дороже на \(Money.format(delta)). Расход на билеты в бюджете увеличится."
-            : "Новый маршрут дешевле на \(Money.format(abs(delta)). Расход на билеты в бюджете уменьшится."
+            : "Новый маршрут дешевле на \(Money.format(abs(delta))). Расход на билеты в бюджете уменьшится."
     }
 
     private func selectRoute() {
