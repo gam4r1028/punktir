@@ -58,7 +58,7 @@ struct JourneyTabView: View {
                 }
                 upcomingEventsSection(trip: trip)
                 timelineSection(trip: trip)
-                liveActivitySection(trip: trip)
+                liveActivitySection(trip)
                 simulatorCard
             }
             .padding(.horizontal, 18)

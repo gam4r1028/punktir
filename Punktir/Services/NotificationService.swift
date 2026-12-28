@@ -6,7 +6,7 @@ import UserNotifications
 /// уведомления, которые система не доставит.
 @MainActor
 final class NotificationService {
-    static let identifierPrefix = "punktir.trip."
+    nonisolated static let identifierPrefix = "punktir.trip."
 
     private let center: UNUserNotificationCenter
 

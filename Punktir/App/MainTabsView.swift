@@ -98,7 +98,7 @@ struct MainTabsView: View {
         } else {
             button
                 .glassEffect(.regular.interactive(), in: Capsule())
-                .glassEffectUnion(id: "tabbar-unselected", in: tabNamespace)
+                .glassEffectUnion(id: "tabbar-unselected", namespace: tabNamespace)
         }
     }
 

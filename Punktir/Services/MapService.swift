@@ -90,7 +90,7 @@ final class MapService {
         guard !name.isEmpty, CLLocationCoordinate2DIsValid(coordinate) else { return nil }
         let placemark = item.placemark
         let street = [placemark.thoroughfare, placemark.subThoroughfare].compactMap { $0 }.joined(separator: ", ")
-        let addressParts = [street, placemark.locality].filter { !$0.isEmpty }
+        let addressParts = [street, placemark.locality].compactMap { $0 }.filter { !$0.isEmpty }
         let address = addressParts.isEmpty ? (placemark.title ?? "Адрес не указан в MapKit") : addressParts.joined(separator: ", ")
         let id = String(format: "%@|%.5f|%.5f", name.lowercased(), coordinate.latitude, coordinate.longitude)
         return Place(
