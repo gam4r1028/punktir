@@ -153,6 +153,6 @@ struct RouteOption: Codable, Identifiable, Hashable {
     }
 
     static func minutes(from start: Date, to end: Date) -> Int {
-        Int(end.timeIntervalSince(start) / 60)
+        Int((end.timeIntervalSince(start) / 60).rounded())
     }
 }

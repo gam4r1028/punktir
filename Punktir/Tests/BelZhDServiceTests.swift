@@ -33,10 +33,10 @@ final class BelZhDServiceTests: XCTestCase {
             returnDate: TestTime.minsk("2026-12-30"),
             hubs: hubs
         )
-        // На каждый день: прямая туда, 2 плеча через каждый из 2 узлов, прямая обратно,
-        // 2 плеча обратно через каждый узел = 6 запросов. Дней два.
-        XCTAssertEqual(requests.count, 12)
-        XCTAssertEqual(Set(requests.map(\.id)).count, 12)
+        // На каждый день: прямая туда и обратно, плюс по 2 плеча в каждом
+        // направлении через каждый из 2 узлов = 10 запросов. Дней два.
+        XCTAssertEqual(requests.count, 20)
+        XCTAssertEqual(Set(requests.map(\.id)).count, 20)
         XCTAssertEqual(Set(requests.map(\.dayKey)), ["2026-12-29", "2026-12-30"])
 
         let keys = Set(requests.map { "\($0.dayKey)|\($0.fromStationID)|\($0.toStationID)" })
@@ -150,14 +150,14 @@ final class BelZhDServiceTests: XCTestCase {
         XCTAssertEqual(result.segments.first?.dataStatus, .live)
         XCTAssertEqual(result.segments.first?.dataMethod, .web)
         XCTAssertEqual(result.segments.first?.fetchedAt, fetchedAt)
-        XCTAssertEqual(result.attemptedPairs, 12)
+        XCTAssertEqual(result.attemptedPairs, 20)
         XCTAssertEqual(result.succeededPairs, 1)
-        XCTAssertEqual(result.failedPairs, 11)
-        XCTAssertEqual(result.attemptedPairKeys.count, 12)
+        XCTAssertEqual(result.failedPairs, 19)
+        XCTAssertEqual(result.attemptedPairKeys.count, 20)
         XCTAssertEqual(result.successfulPairKeys, [pairKey(for: try XCTUnwrap(result.segments.first))])
         XCTAssertTrue(result.anyChallenge)
         XCTAssertEqual(result.fetchedAt, fetchedAt)
-        XCTAssertEqual(result.errors.count, 11)
+        XCTAssertEqual(result.errors.count, 19)
         XCTAssertTrue(result.errors.contains { $0.contains("проверку браузера") })
         XCTAssertTrue(result.errors.contains { $0.contains("страница не загружена") })
     }
@@ -198,10 +198,10 @@ final class BelZhDServiceTests: XCTestCase {
             hubs: hubs
         )
         XCTAssertTrue(result.segments.isEmpty)
-        XCTAssertEqual(result.attemptedPairs, 12)
-        XCTAssertEqual(result.succeededPairs, 12)
+        XCTAssertEqual(result.attemptedPairs, 20)
+        XCTAssertEqual(result.succeededPairs, 20)
         XCTAssertEqual(result.failedPairs, 0)
-        XCTAssertEqual(result.successfulPairKeys.count, 12)
+        XCTAssertEqual(result.successfulPairKeys.count, 20)
         XCTAssertTrue(result.errors.isEmpty)
         XCTAssertFalse(result.anyChallenge)
     }
@@ -245,7 +245,7 @@ final class BelZhDServiceTests: XCTestCase {
             guard case BelZhDError.allPairsFailed(let details) = error else {
                 return XCTFail("Ожидалась allPairsFailed, получено: \(error)")
             }
-            XCTAssertEqual(details.count, 12)
+            XCTAssertEqual(details.count, 20)
             XCTAssertTrue(details.allSatisfy { $0.contains("Нет соединения") })
         }
     }

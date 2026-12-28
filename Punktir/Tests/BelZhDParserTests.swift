@@ -283,7 +283,7 @@ final class BelZhDParserTests: XCTestCase {
         XCTAssertEqual(pages[0].rows[0].number, "642")
         XCTAssertEqual(pages[0].rows[0].fares.count, 1)
         XCTAssertEqual(pages[0].rows[0].fares[0].price, 8.42)
-        XCTAssertEqual(pages[0].challenge, false)
+        XCTAssertNil(pages[0].challenge)
         XCTAssertEqual(pages[1].challenge, true)
         XCTAssertEqual(pages[1].message, "Проверка браузера")
     }

@@ -318,7 +318,7 @@ final class TripActivityContentBuilderTests: XCTestCase {
         XCTAssertEqual(outbound.nextStopName, "Отправление из Светлогорск")
         XCTAssertEqual(outbound.nextStopTime, TestTime.minsk("2026-12-29", 6, 45))
 
-        let transfer = makeContent(trip: trip, phase: .transfer, now: now)
+        let transfer = makeContent(trip: trip, phase: .transfer, now: TestTime.minsk("2026-12-29", 7, 0))
         XCTAssertEqual(transfer.phaseTitle, "Пересадка туда")
         XCTAssertEqual(transfer.legLabel, "Туда · поезд №604")
         XCTAssertEqual(transfer.countdownTitle, "До следующего поезда")

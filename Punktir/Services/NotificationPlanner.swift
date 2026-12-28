@@ -186,7 +186,7 @@ enum NotificationPlanner {
         var seen = Set<String>()
         let threshold = now.addingTimeInterval(2)
         return items
-            .filter { $0.date > threshold && $0.date.timeIntervalSince(now) < 60 * 24 * 3600 * 30 }
+            .filter { $0.date > threshold && $0.date.timeIntervalSince(now) < 30 * 24 * 60 * 60 }
             .sorted { $0.date < $1.date }
             .filter { seen.insert($0.id).inserted }
     }

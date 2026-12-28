@@ -67,7 +67,7 @@ struct RawParsedPage: Codable, Hashable {
 /// приложения. Не зависит от WebKit и покрывается unit-тестами.
 enum BelZhDParser {
     static func parseTimeMinutes(_ raw: String) -> Int? {
-        let pattern = #"(\d{1,2}):(\d{2})"#
+        let pattern = #"(?<!\d)(\d{1,2}):(\d{2})(?!\d)"#
         guard let regex = try? NSRegularExpression(pattern: pattern),
               let match = regex.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)),
               let hourRange = Range(match.range(at: 1), in: raw),

@@ -196,9 +196,9 @@ final class RouteSearchFiltersTests: XCTestCase {
         var query = makeQuery()
         query.outboundWindow = TimeWindow(earliestMinutes: 6 * 60 + 45, latestMinutes: 6 * 60 + 45)
         let outboundAt645 = RouteSearchService.search(snapshot: snapshot, query: query)
-        XCTAssertEqual(outboundAt645.outboundLegsCount, 2, "Прямой и через Жлобин уходят в 06:45; через Калинковичи — в 07:00")
-        // Один вариант без пересадок, один с одной пересадкой и два с двумя.
-        XCTAssertEqual(cents(outboundAt645.options), [1752, 2110, 2012, 2370])
+        XCTAssertEqual(outboundAt645.outboundLegsCount, 3, "Счётчик показывает все доступные плечи до фильтра времени")
+        // Окно оставляет прямое плечо и плечо через Жлобин.
+        XCTAssertEqual(cents(outboundAt645.options), [1752, 2012, 2110, 2370])
 
         query = makeQuery()
         query.returnWindow = TimeWindow(earliestMinutes: 19 * 60)

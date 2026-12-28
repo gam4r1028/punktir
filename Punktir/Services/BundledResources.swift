@@ -1,5 +1,7 @@
 import Foundation
 
+private final class BundledResourcesBundleToken: NSObject {}
+
 /// Загрузка встроенных ресурсов: каталога станций и ручного снимка расписания.
 /// Если файл ресурса отсутствует или повреждён, приложение не падает, а
 /// возвращает минимальный проверенный набор и честный пустой снимок.
@@ -11,7 +13,7 @@ enum BundledResources {
         Station(id: "gomel", name: "Гомель", shortName: "Гомель", expressCode: "2100100", esrCode: nil, latitude: 52.4306959, longitude: 30.9907826, city: "Гомель")
     ]
 
-    static func loadStations(bundle: Bundle = .main) -> [Station] {
+    static func loadStations(bundle: Bundle = Bundle(for: BundledResourcesBundleToken.self)) -> [Station] {
         guard let url = bundle.url(forResource: "stations", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let stations = try? JSONDecoder().decode([Station].self, from: data),
@@ -21,7 +23,7 @@ enum BundledResources {
         return stations
     }
 
-    static func loadSnapshot(bundle: Bundle = .main) -> ScheduleSnapshot {
+    static func loadSnapshot(bundle: Bundle = Bundle(for: BundledResourcesBundleToken.self)) -> ScheduleSnapshot {
         guard let url = bundle.url(forResource: "routes", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let snapshot = try? PunktirJSON.decode(ScheduleSnapshot.self, from: data) else {

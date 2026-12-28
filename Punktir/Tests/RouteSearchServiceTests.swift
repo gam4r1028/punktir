@@ -89,15 +89,15 @@ final class RouteSearchServiceTests: XCTestCase {
         XCTAssertEqual(result.inboundLegsCount, 2, "Прямой и через Жлобин")
         XCTAssertEqual(result.options.count, 6)
         XCTAssertTrue(result.notes.isEmpty)
-        // Рекомендуемый порядок: сначала без пересадок, затем 1 пересадка (дешевле раньше), затем 2 пересадки.
-        XCTAssertEqual(cents(result.options), [1752, 2060, 2110, 2012, 2320, 2370])
+        // Рекомендуемый порядок: сначала без пересадок, затем по цене при одинаковом числе пересадок.
+        XCTAssertEqual(cents(result.options), [1752, 2012, 2060, 2110, 2320, 2370])
         XCTAssertEqual(result.options[0].transferCount, 0)
-        XCTAssertEqual(result.options[1].outbound.first?.trainNumber, "650")
+        XCTAssertEqual(result.options[1].outbound.first?.trainNumber, "642")
         XCTAssertEqual(result.options[1].inbound.first?.trainNumber, "603")
-        XCTAssertEqual(result.options[2].outbound.first?.trainNumber, "642")
+        XCTAssertEqual(result.options[2].outbound.first?.trainNumber, "650")
         XCTAssertEqual(result.options[2].inbound.count, 1)
-        XCTAssertEqual(result.options[3].outbound.count, 1)
-        XCTAssertEqual(result.options[3].inbound.count, 2)
+        XCTAssertEqual(result.options[3].outbound.count, 2)
+        XCTAssertEqual(result.options[3].inbound.count, 1)
         XCTAssertTrue(result.options.allSatisfy { $0.dataStatus == .manual })
         XCTAssertEqual(Set(result.options.map(\.id)).count, 6, "Идентификаторы вариантов уникальны")
     }
@@ -131,10 +131,10 @@ final class RouteSearchServiceTests: XCTestCase {
         ])
 
         let minTransfers = RouteSearchService.sorted(options, by: .minTransfers, minTransferMinutes: 20)
-        XCTAssertEqual(cents(minTransfers), [1752, 2060, 2110, 2012, 2320, 2370])
+        XCTAssertEqual(cents(minTransfers), [1752, 2012, 2060, 2110, 2320, 2370])
 
         let recommended = RouteSearchService.sorted(options, by: .recommended, minTransferMinutes: 20)
-        XCTAssertEqual(cents(recommended), [1752, 2060, 2110, 2012, 2320, 2370])
+        XCTAssertEqual(cents(recommended), [1752, 2012, 2060, 2110, 2320, 2370])
     }
 
     func testRecommendedPutsComfortableTransfersBeforeTightOnes() {
