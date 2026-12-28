@@ -89,7 +89,6 @@ final class BelZhDServiceTests: XCTestCase {
     }
 
     func testMakeRequestsReturnsEmptyWithoutCodesOrWithSameStation() {
-        let stations = makeCoreStations()
         var originWithoutCode = origin
         originWithoutCode.expressCode = ""
         XCTAssertTrue(BelZhDService.makeRequests(
@@ -230,7 +229,7 @@ final class BelZhDServiceTests: XCTestCase {
 
     func testFetchScheduleWithAllTransportErrorsThrowsAllPairsFailed() async {
         let loader = StubScheduleLoader { request in
-            makeRawPage(id: request.id, rows: [], status: 500, message: "Нет соединения")
+            makeRawPage(id: request.id, status: 500, rows: [], message: "Нет соединения")
         }
         let service = BelZhDService(loader: loader)
         do {
