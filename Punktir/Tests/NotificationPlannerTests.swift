@@ -168,7 +168,7 @@ final class NotificationPlannerTests: XCTestCase {
     // MARK: - Прямой маршрут
 
     func testDirectRoutePlanHasNoTransferNotifications() {
-        let trip = makeDirectTrip()
+        let trip = makeTrip(route: makeDirectRoute(), ticketPurchased: true, phase: .preparation)
         let plan = NotificationPlanner.plan(
             trip: trip,
             stations: stations,
