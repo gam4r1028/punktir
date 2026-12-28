@@ -60,10 +60,12 @@ final class GPSService: NSObject, ObservableObject {
     func configure(settings: AppSettings, shouldTrack: Bool) {
         self.settings = settings
         self.wantsTracking = shouldTrack
-        manager.desiredAccuracy = settings.gpsAccuracy.desiredAccuracy
-        let baseFilter = settings.gpsUpdateFrequency.distanceFilter
-        manager.distanceFilter = settings.lowPowerGPS ? max(120, baseFilter * 2) : baseFilter
-        manager.pausesLocationUpdatesAutomatically = settings.lowPowerGPS
+        manager.desiredAccuracy = settings.effectiveGPSAccuracy
+        manager.distanceFilter = settings.effectiveDistanceFilter
+        manager.pausesLocationUpdatesAutomatically = settings.effectivePausesLocationUpdatesAutomatically
+        // Период проверки сигнала зависит от режима экономии — перезапускаем таймер.
+        signalTimer?.invalidate()
+        signalTimer = nil
         applyBackgroundMode()
 
         guard settings.gpsEnabled, shouldTrack else {
@@ -95,7 +97,7 @@ final class GPSService: NSObject, ObservableObject {
     }
 
     private func applyBackgroundMode() {
-        let allowed = settings.backgroundTrackingEnabled && state.authorizationStatus == .authorizedAlways
+        let allowed = settings.effectiveBackgroundTrackingEnabled && state.authorizationStatus == .authorizedAlways
         manager.allowsBackgroundLocationUpdates = allowed
         manager.showsBackgroundLocationIndicator = allowed
     }
@@ -125,7 +127,7 @@ final class GPSService: NSObject, ObservableObject {
 
     private func startSignalWatch() {
         guard signalTimer == nil else { return }
-        signalTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+        signalTimer = Timer.scheduledTimer(withTimeInterval: settings.effectiveSignalWatchInterval, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.checkSignalFreshness()
             }
@@ -135,7 +137,8 @@ final class GPSService: NSObject, ObservableObject {
     private func checkSignalFreshness() {
         guard state.isTracking else { return }
         guard let last = state.lastUpdate else { return }
-        let limit = TimeInterval(max(30, settings.gpsUpdateFrequency.distanceFilter > 100 ? 90 : 45))
+        let base: TimeInterval = settings.effectiveDistanceFilter > 100 ? 90 : 45
+        let limit: TimeInterval = settings.batterySaverEnabled ? base * 2 : base
         state.signalLost = Date().timeIntervalSince(last) > limit
     }
 
@@ -148,7 +151,7 @@ final class GPSService: NSObject, ObservableObject {
         case .authorizedAlways, .authorizedWhenInUse:
             if settings.gpsEnabled, wantsTracking {
                 startTracking()
-                if settings.backgroundTrackingEnabled, status == .authorizedWhenInUse {
+                if settings.effectiveBackgroundTrackingEnabled, status == .authorizedWhenInUse {
                     manager.requestAlwaysAuthorization()
                 }
             }

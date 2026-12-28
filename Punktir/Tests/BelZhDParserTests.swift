@@ -10,10 +10,123 @@ final class BelZhDParserTests: XCTestCase {
         XCTAssertEqual(BelZhDParser.parseTimeMinutes("23:59"), 1439)
         XCTAssertEqual(BelZhDParser.parseTimeMinutes("00:00"), 0)
         XCTAssertEqual(BelZhDParser.parseTimeMinutes("Отправление 08:10, путь 5"), 490)
+        XCTAssertEqual(BelZhDParser.parseTimeMinutes(" \u{00A0}01:19\n"), 79)
         XCTAssertNil(BelZhDParser.parseTimeMinutes("24:00"))
         XCTAssertNil(BelZhDParser.parseTimeMinutes("12:60"))
         XCTAssertNil(BelZhDParser.parseTimeMinutes("123:45"))
         XCTAssertNil(BelZhDParser.parseTimeMinutes("без времени"))
+    }
+
+    // MARK: - Нормализация полей DOM
+
+    func testNormalizationCleansNumbersTitlesDaysAndCurrencies() throws {
+        let page = makeRawPage(
+            rows: [
+                makeRawRow(
+                    number: " 605\u{00A0}б ",
+                    title: " Полоцк\u{00A0}—\nБрест-Центральный ",
+                    days: " Дни курсирования:\u{00A0}ежедневно ",
+                    fares: [
+                        makeRawFare(name: " Плацкартный\u{00A0} ", price: 14.79, seats: 29, seatsKnown: true, currency: " byn ")
+                    ]
+                )
+            ]
+        )
+        let segment = try XCTUnwrap(try BelZhDParser.segments(from: page, request: makeFetchRequest()).first)
+        XCTAssertEqual(segment.trainNumber, "605Б")
+        XCTAssertEqual(segment.title, "Полоцк — Брест-Центральный")
+        XCTAssertEqual(segment.daysDescription, "ежедневно")
+        XCTAssertEqual(segment.id, "2026-12-29-605Б-svetlogorsk-gomel")
+        XCTAssertEqual(segment.fares.map(\.name), ["Плацкартный"])
+        XCTAssertEqual(segment.fares.map(\.currency), ["BYN"])
+    }
+
+    func testNormalizeDaysDescriptionStripsKnownLabels() {
+        XCTAssertEqual(BelZhDParser.normalizeDaysDescription("Режим курсирования: ежедневно"), "ежедневно")
+        XCTAssertEqual(BelZhDParser.normalizeDaysDescription("Days of operation: daily"), "daily")
+        XCTAssertEqual(BelZhDParser.normalizeDaysDescription("  по\u{00A0}чётным  "), "по чётным")
+    }
+
+    func testNormalizeCurrencyDefaultsToBYN() {
+        XCTAssertEqual(BelZhDParser.normalizeCurrency(nil), "BYN")
+        XCTAssertEqual(BelZhDParser.normalizeCurrency("   "), "BYN")
+        XCTAssertEqual(BelZhDParser.normalizeCurrency("byn"), "BYN")
+        XCTAssertEqual(BelZhDParser.normalizeCurrency("RUB"), "RUB")
+        XCTAssertEqual(BelZhDParser.normalizeCurrency(" eur "), "EUR")
+    }
+
+    func testSameNameWithDifferentCurrencyDoesNotMerge() throws {
+        let page = makeRawPage(
+            rows: [
+                makeRawRow(
+                    number: "606Б",
+                    fares: [
+                        makeRawFare(name: "Плацкартный", price: 14.79, seats: 20, seatsKnown: true, currency: "BYN"),
+                        makeRawFare(name: "Плацкартный", price: 14.79, seats: 5, seatsKnown: true, currency: "RUB")
+                    ]
+                )
+            ]
+        )
+        let segment = try XCTUnwrap(try BelZhDParser.segments(from: page, request: makeFetchRequest()).first)
+        XCTAssertEqual(segment.fares.count, 2)
+        XCTAssertEqual(segment.fares.map(\.currency), ["BYN", "RUB"])
+        XCTAssertEqual(segment.fares.map(\.seats), [20, 5])
+    }
+
+    func testMultiplePricesForSameClassAndSeatsStaySeparate() throws {
+        let page = makeRawPage(
+            rows: [
+                makeRawRow(
+                    number: "876Б",
+                    fares: [
+                        makeRawFare(name: "Сидячий", price: 7.32, seats: 83, seatsKnown: true),
+                        makeRawFare(name: "Сидячий", price: 10.46, seats: 83, seatsKnown: true)
+                    ]
+                )
+            ]
+        )
+        let segment = try XCTUnwrap(try BelZhDParser.segments(from: page, request: makeFetchRequest()).first)
+        XCTAssertEqual(segment.fares.map(\.name), ["Сидячий", "Сидячий"])
+        XCTAssertEqual(segment.fares.map(\.price), [7.32, 10.46])
+        XCTAssertEqual(segment.fares.map(\.seats), [83, 83])
+        XCTAssertEqual(segment.minPrice ?? 0, 7.32, accuracy: 0.0001)
+    }
+
+    func testNonFinitePricesAreIgnored() throws {
+        let page = makeRawPage(
+            rows: [
+                makeRawRow(
+                    number: "607Б",
+                    fares: [
+                        makeRawFare(name: "Плацкартный", price: .nan, seats: 2, seatsKnown: true),
+                        makeRawFare(name: "Купейный", price: .infinity, seats: 3, seatsKnown: true),
+                        makeRawFare(name: "Сидячий", price: 9.59, seats: 12, seatsKnown: true)
+                    ]
+                )
+            ]
+        )
+        let segment = try XCTUnwrap(try BelZhDParser.segments(from: page, request: makeFetchRequest()).first)
+        XCTAssertEqual(segment.fares.map(\.name), ["Сидячий"])
+        XCTAssertEqual(segment.fares.map(\.price), [9.59])
+    }
+
+    func testBlankFareNameContinuationUsesSameCarTypeName() throws {
+        let page = makeRawPage(
+            rows: [
+                makeRawRow(
+                    number: "622Б",
+                    fares: [
+                        makeRawFare(name: "Плацкартный", price: 14.79, seats: 29, seatsKnown: true),
+                        makeRawFare(name: "   ", price: 14.79, seats: 149, seatsKnown: true),
+                        makeRawFare(name: "Купейный", price: 20.42, seats: 7, seatsKnown: true),
+                        makeRawFare(name: nil, price: 20.42, seats: 32, seatsKnown: true)
+                    ]
+                )
+            ]
+        )
+        let segment = try XCTUnwrap(try BelZhDParser.segments(from: page, request: makeFetchRequest()).first)
+        XCTAssertEqual(segment.fares.map(\.name), ["Плацкартный", "Купейный"])
+        XCTAssertEqual(segment.fares.map(\.seats), [178, 39])
     }
 
     // MARK: - Сегменты
@@ -77,6 +190,47 @@ final class BelZhDParserTests: XCTestCase {
         XCTAssertFalse(second.seatsKnown)
         XCTAssertNil(second.seats)
         XCTAssertEqual(second.currency, "BYN")
+    }
+
+    func testSameClassAndPriceRowsMergeSeatsWithoutDuplicateFares() throws {
+        let page = makeRawPage(
+            rows: [
+                makeRawRow(
+                    number: "622Б",
+                    fares: [
+                        makeRawFare(name: "Плацкартный", price: 14.79, seats: 29, seatsKnown: true),
+                        makeRawFare(name: "", price: 14.79, seats: 149, seatsKnown: true),
+                        makeRawFare(name: "Купейный", price: 20.42, seats: 7, seatsKnown: true),
+                        makeRawFare(name: "Купейный", price: 20.42, seats: 32, seatsKnown: true),
+                        makeRawFare(name: "Сидячий", price: 9.59, seats: 236, seatsKnown: true),
+                        makeRawFare(name: "Сидячий", price: 27.40, seats: 3, seatsKnown: true)
+                    ]
+                )
+            ]
+        )
+        let segment = try XCTUnwrap(try BelZhDParser.segments(from: page, request: makeFetchRequest()).first)
+        XCTAssertEqual(segment.fares.map(\.name), ["Плацкартный", "Купейный", "Сидячий", "Сидячий"])
+        XCTAssertEqual(segment.fares.map(\.seats), [178, 39, 236, 3])
+        XCTAssertTrue(segment.fares.allSatisfy(\.seatsKnown))
+        XCTAssertEqual(segment.fares[0].price ?? 0, 14.79, accuracy: 0.0001)
+    }
+
+    func testMergingDoesNotInventSeatsForUnconfirmedRows() throws {
+        let page = makeRawPage(
+            rows: [
+                makeRawRow(
+                    number: "605Б",
+                    fares: [
+                        makeRawFare(name: "Плацкартный", price: 12.55, seats: 20, seatsKnown: true),
+                        makeRawFare(name: "Плацкартный", price: 12.55, seats: nil, seatsKnown: false)
+                    ]
+                )
+            ]
+        )
+        let segment = try XCTUnwrap(try BelZhDParser.segments(from: page, request: makeFetchRequest()).first)
+        XCTAssertEqual(segment.fares.count, 1)
+        XCTAssertTrue(segment.fares[0].seatsKnown)
+        XCTAssertEqual(segment.fares[0].seats, 20)
     }
 
     func testSeatsAreNeverInventedWhenSourceDidNotConfirmThem() throws {

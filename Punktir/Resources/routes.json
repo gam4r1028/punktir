@@ -61,14 +61,7 @@
         {
           "name": "Плацкартный",
           "price": 9.25,
-          "seats": 17,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 9.25,
-          "seats": 10,
+          "seats": 27,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -108,14 +101,7 @@
         {
           "name": "Плацкартный",
           "price": 10.36,
-          "seats": 94,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 10.36,
-          "seats": 138,
+          "seats": 232,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -221,14 +207,7 @@
         {
           "name": "Плацкартный",
           "price": 10.36,
-          "seats": 17,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 10.36,
-          "seats": 15,
+          "seats": 32,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -268,14 +247,7 @@
         {
           "name": "Плацкартный",
           "price": 9.25,
-          "seats": 88,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 9.25,
-          "seats": 141,
+          "seats": 229,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -341,28 +313,14 @@
         {
           "name": "Плацкартный",
           "price": 16.24,
-          "seats": 4,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 16.24,
-          "seats": 103,
+          "seats": 107,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 22.38,
-          "seats": 3,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 22.38,
-          "seats": 3,
+          "seats": 6,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -388,28 +346,14 @@
         {
           "name": "Плацкартный",
           "price": 9.25,
-          "seats": 4,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 9.25,
-          "seats": 108,
+          "seats": 112,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 12.74,
-          "seats": 3,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 12.74,
-          "seats": 3,
+          "seats": 6,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -442,14 +386,7 @@
         {
           "name": "Плацкартный",
           "price": 12.55,
-          "seats": 75,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 12.55,
-          "seats": 20,
+          "seats": 95,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -508,28 +445,14 @@
         {
           "name": "Плацкартный",
           "price": 14.79,
-          "seats": 2,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 14.79,
-          "seats": 170,
+          "seats": 172,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 20.42,
-          "seats": 9,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 20.42,
-          "seats": 12,
+          "seats": 21,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -555,28 +478,14 @@
         {
           "name": "Плацкартный",
           "price": 10.36,
-          "seats": 2,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 10.36,
-          "seats": 174,
+          "seats": 176,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 14.28,
-          "seats": 9,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 14.28,
-          "seats": 12,
+          "seats": 21,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -687,28 +596,14 @@
         {
           "name": "Плацкартный",
           "price": 12.55,
-          "seats": 3,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 12.55,
-          "seats": 278,
+          "seats": 281,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 17.3,
-          "seats": 18,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 17.3,
-          "seats": 35,
+          "seats": 53,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -800,14 +695,7 @@
         {
           "name": "Плацкартный",
           "price": 12.55,
-          "seats": 41,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 12.55,
-          "seats": 10,
+          "seats": 51,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -840,28 +728,14 @@
         {
           "name": "Плацкартный",
           "price": 11.42,
-          "seats": 83,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 11.42,
-          "seats": 198,
+          "seats": 281,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 15.84,
-          "seats": 30,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 15.84,
-          "seats": 4,
+          "seats": 34,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -1064,14 +938,7 @@
         {
           "name": "Плацкартный",
           "price": 11.42,
-          "seats": 98,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 11.42,
-          "seats": 130,
+          "seats": 228,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -1994,28 +1861,14 @@
         {
           "name": "Плацкартный",
           "price": 10.99,
-          "seats": 76,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 10.99,
-          "seats": 227,
+          "seats": 303,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 15.22,
-          "seats": 32,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 15.22,
-          "seats": 2,
+          "seats": 34,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -2282,28 +2135,14 @@
         {
           "name": "Плацкартный",
           "price": 10.99,
-          "seats": 161,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 10.99,
-          "seats": 248,
+          "seats": 409,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 15.22,
-          "seats": 108,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 15.22,
-          "seats": 7,
+          "seats": 115,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -2677,28 +2516,14 @@
         {
           "name": "Плацкартный",
           "price": 11.42,
-          "seats": 193,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 11.42,
-          "seats": 85,
+          "seats": 278,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 15.84,
-          "seats": 16,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 15.84,
-          "seats": 37,
+          "seats": 53,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -2750,28 +2575,14 @@
         {
           "name": "Плацкартный",
           "price": 12.55,
-          "seats": 20,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 12.55,
-          "seats": 311,
+          "seats": 331,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 17.3,
-          "seats": 122,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 17.3,
-          "seats": 161,
+          "seats": 283,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -2797,28 +2608,14 @@
         {
           "name": "Плацкартный",
           "price": 14.79,
-          "seats": 16,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 14.79,
-          "seats": 304,
+          "seats": 320,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 20.42,
-          "seats": 122,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 20.42,
-          "seats": 159,
+          "seats": 281,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -2844,28 +2641,14 @@
         {
           "name": "Плацкартный",
           "price": 16.24,
-          "seats": 12,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 16.24,
-          "seats": 302,
+          "seats": 314,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 22.38,
-          "seats": 122,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 22.38,
-          "seats": 156,
+          "seats": 278,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -3009,28 +2792,14 @@
         {
           "name": "Плацкартный",
           "price": 10.99,
-          "seats": 255,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 10.99,
-          "seats": 216,
+          "seats": 471,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 15.22,
-          "seats": 18,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 15.22,
-          "seats": 91,
+          "seats": 109,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -3056,14 +2825,7 @@
         {
           "name": "Плацкартный",
           "price": 16.24,
-          "seats": 12,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 16.24,
-          "seats": 1,
+          "seats": 13,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -3103,14 +2865,7 @@
         {
           "name": "Плацкартный",
           "price": 9.25,
-          "seats": 16,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 9.25,
-          "seats": 8,
+          "seats": 24,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -3150,14 +2905,7 @@
         {
           "name": "Плацкартный",
           "price": 10.36,
-          "seats": 25,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 10.36,
-          "seats": 22,
+          "seats": 47,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -3190,28 +2938,14 @@
         {
           "name": "Плацкартный",
           "price": 10.36,
-          "seats": 20,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 10.36,
-          "seats": 317,
+          "seats": 337,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 14.28,
-          "seats": 122,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 14.28,
-          "seats": 159,
+          "seats": 281,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -3237,14 +2971,7 @@
         {
           "name": "Плацкартный",
           "price": 14.79,
-          "seats": 14,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 14.79,
-          "seats": 3,
+          "seats": 17,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -3284,14 +3011,7 @@
         {
           "name": "Плацкартный",
           "price": 10.36,
-          "seats": 20,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 10.36,
-          "seats": 9,
+          "seats": 29,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -3331,14 +3051,7 @@
         {
           "name": "Плацкартный",
           "price": 9.25,
-          "seats": 25,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 9.25,
-          "seats": 23,
+          "seats": 48,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -3371,28 +3084,14 @@
         {
           "name": "Плацкартный",
           "price": 9.25,
-          "seats": 14,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 9.25,
-          "seats": 316,
+          "seats": 330,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 12.74,
-          "seats": 122,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 12.74,
-          "seats": 156,
+          "seats": 278,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -3418,14 +3117,7 @@
         {
           "name": "Плацкартный",
           "price": 16.24,
-          "seats": 9,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 16.24,
-          "seats": 18,
+          "seats": 27,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -3458,14 +3150,7 @@
         {
           "name": "Плацкартный",
           "price": 9.25,
-          "seats": 10,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 9.25,
-          "seats": 19,
+          "seats": 29,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -3505,14 +3190,7 @@
         {
           "name": "Плацкартный",
           "price": 12.55,
-          "seats": 44,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 12.55,
-          "seats": 20,
+          "seats": 64,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -3545,14 +3223,7 @@
         {
           "name": "Плацкартный",
           "price": 14.79,
-          "seats": 16,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 14.79,
-          "seats": 70,
+          "seats": 86,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -3585,14 +3256,7 @@
         {
           "name": "Плацкартный",
           "price": 10.36,
-          "seats": 17,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 10.36,
-          "seats": 71,
+          "seats": 88,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -3769,28 +3433,14 @@
         {
           "name": "Плацкартный",
           "price": 11.42,
-          "seats": 82,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 11.42,
-          "seats": 174,
+          "seats": 256,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 15.84,
-          "seats": 25,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 15.84,
-          "seats": 6,
+          "seats": 31,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -3882,14 +3532,7 @@
         {
           "name": "Купейный",
           "price": 15.22,
-          "seats": 28,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 15.22,
-          "seats": 53,
+          "seats": 81,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -4000,14 +3643,7 @@
         {
           "name": "Плацкартный",
           "price": 11.42,
-          "seats": 138,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 11.42,
-          "seats": 158,
+          "seats": 296,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -4094,28 +3730,14 @@
         {
           "name": "Плацкартный",
           "price": 10.99,
-          "seats": 47,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 10.99,
-          "seats": 253,
+          "seats": 300,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 15.22,
-          "seats": 36,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 15.22,
-          "seats": 109,
+          "seats": 145,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -4910,14 +4532,7 @@
         {
           "name": "Купейный",
           "price": 15.22,
-          "seats": 53,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 15.22,
-          "seats": 143,
+          "seats": 196,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -4983,14 +4598,7 @@
         {
           "name": "Купейный",
           "price": 17.3,
-          "seats": 5,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 17.3,
-          "seats": 3,
+          "seats": 8,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -5159,28 +4767,14 @@
         {
           "name": "Плацкартный",
           "price": 11.42,
-          "seats": 4,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 11.42,
-          "seats": 116,
+          "seats": 120,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 15.84,
-          "seats": 14,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 15.84,
-          "seats": 60,
+          "seats": 74,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -5343,35 +4937,14 @@
         {
           "name": "Плацкартный",
           "price": 13.7,
-          "seats": 29,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 13.7,
-          "seats": 24,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 13.7,
-          "seats": 172,
+          "seats": 225,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 18.96,
-          "seats": 11,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 18.96,
-          "seats": 1,
+          "seats": 12,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -5502,14 +5075,7 @@
         {
           "name": "Купейный",
           "price": 15.84,
-          "seats": 14,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 15.84,
-          "seats": 12,
+          "seats": 26,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -5568,35 +5134,14 @@
         {
           "name": "Плацкартный",
           "price": 13.7,
-          "seats": 105,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 13.7,
-          "seats": 32,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 13.7,
-          "seats": 402,
+          "seats": 539,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 18.96,
-          "seats": 28,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 18.96,
-          "seats": 15,
+          "seats": 43,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -5636,14 +5181,7 @@
         {
           "name": "Купейный",
           "price": 17.3,
-          "seats": 8,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 17.3,
-          "seats": 11,
+          "seats": 19,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -5669,14 +5207,7 @@
         {
           "name": "Плацкартный",
           "price": 14.79,
-          "seats": 3,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 14.79,
-          "seats": 2,
+          "seats": 5,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -5709,14 +5240,7 @@
         {
           "name": "Плацкартный",
           "price": 16.24,
-          "seats": 3,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 16.24,
-          "seats": 2,
+          "seats": 5,
           "seatsKnown": true,
           "currency": "BYN"
         },
@@ -5756,14 +5280,7 @@
         {
           "name": "Купейный",
           "price": 15.84,
-          "seats": 63,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 15.84,
-          "seats": 79,
+          "seats": 142,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -5893,28 +5410,14 @@
         {
           "name": "Плацкартный",
           "price": 11.42,
-          "seats": 189,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 11.42,
-          "seats": 10,
+          "seats": 199,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 15.84,
-          "seats": 12,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 15.84,
-          "seats": 21,
+          "seats": 33,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -5973,28 +5476,14 @@
         {
           "name": "Плацкартный",
           "price": 12.55,
-          "seats": 30,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 12.55,
-          "seats": 368,
+          "seats": 398,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 17.3,
-          "seats": 56,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 17.3,
-          "seats": 140,
+          "seats": 196,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -6027,28 +5516,14 @@
         {
           "name": "Плацкартный",
           "price": 14.79,
-          "seats": 27,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 14.79,
-          "seats": 364,
+          "seats": 391,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 20.42,
-          "seats": 54,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 20.42,
-          "seats": 138,
+          "seats": 192,
           "seatsKnown": true,
           "currency": "BYN"
         }
@@ -6081,28 +5556,14 @@
         {
           "name": "Плацкартный",
           "price": 16.24,
-          "seats": 24,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Плацкартный",
-          "price": 16.24,
-          "seats": 362,
+          "seats": 386,
           "seatsKnown": true,
           "currency": "BYN"
         },
         {
           "name": "Купейный",
           "price": 22.38,
-          "seats": 54,
-          "seatsKnown": true,
-          "currency": "BYN"
-        },
-        {
-          "name": "Купейный",
-          "price": 22.38,
-          "seats": 136,
+          "seats": 190,
           "seatsKnown": true,
           "currency": "BYN"
         }

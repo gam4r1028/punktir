@@ -545,10 +545,10 @@ struct CityMapTabView: View {
     // MARK: - Search
 
     private struct PlaceSearchKey: Hashable {
-        var mode: MapDisplayMode
         var active: Bool
         var centerLat: Double
         var centerLon: Double
+        var cityName: String
         var radius: Double
         var categories: [String]
         var nonce: Int
@@ -558,14 +558,20 @@ struct CityMapTabView: View {
         PlaceCategory.cityFilters.filter { appState.settings.mapEnabledCategories.contains($0) }
     }
 
+    private var cityName: String {
+        guard let trip = appState.activeTrip else { return "" }
+        return appState.station(id: trip.destinationStationID)?.city
+            ?? appState.stationName(id: trip.destinationStationID)
+    }
+
     private var searchKey: PlaceSearchKey {
         let trip = appState.activeTrip
         let center = trip.flatMap { cityCenter(for: $0) }
         return PlaceSearchKey(
-            mode: mode,
             active: trip != nil,
             centerLat: center?.latitude ?? 0,
             centerLon: center?.longitude ?? 0,
+            cityName: cityName,
             radius: searchRadius,
             categories: enabledCategories.map(\.rawValue),
             nonce: searchNonce
@@ -574,15 +580,21 @@ struct CityMapTabView: View {
 
     private var displayedPlaces: [Place] {
         let allowed = Set(enabledCategories)
-        return places.filter { allowed.contains($0.category) }
+        let filtered = places.filter { allowed.contains($0.category) }
+        guard let trip = appState.activeTrip, let center = cityCenter(for: trip) else {
+            return filtered
+        }
+        return MapService.sortedByDistance(filtered, from: center)
     }
 
     private func runSearch(_ key: PlaceSearchKey) async {
-        guard key.mode == .city, key.active, !key.categories.isEmpty else {
+        // Переключение на вкладку «Маршрут» не стирает уже найденные места.
+        guard key.active, !key.categories.isEmpty else {
             isSearching = false
-            if mode != .city || appState.activeTrip == nil || key.categories.isEmpty {
+            if appState.activeTrip == nil || key.categories.isEmpty {
                 places = []
                 searchErrors = []
+                lastSearchAt = nil
             }
             return
         }
@@ -596,7 +608,12 @@ struct CityMapTabView: View {
         guard !Task.isCancelled else { return }
         let categories = PlaceCategory.cityFilters.filter { key.categories.contains($0.rawValue) }
         let center = CLLocationCoordinate2D(latitude: key.centerLat, longitude: key.centerLon)
-        let result = await MapService().search(categories: categories, center: center, radius: key.radius)
+        let result = await MapService().search(
+            categories: categories,
+            center: center,
+            radius: key.radius,
+            cityName: key.cityName
+        )
         guard !Task.isCancelled else { return }
         places = result.places
         searchErrors = result.errors
@@ -702,12 +719,12 @@ struct CityMapTabView: View {
 
     private func placesSection(_ trip: Trip) -> some View {
         let all = displayedPlaces
-        let shown = Array(all.prefix(40))
+        let shown = Array(all.prefix(60))
         return CardShell(padding: 16) {
             VStack(alignment: .leading, spacing: 12) {
                 SectionHeader(
                     title: "Места рядом",
-                    subtitle: all.isEmpty ? "Список появится после поиска" : "Найдено \(all.count) · сортировка по названию",
+                    subtitle: all.isEmpty ? "Список появится после поиска" : "Найдено \(all.count) · сначала ближайшие к вокзалу",
                     icon: "mappin.and.ellipse"
                 )
                 if enabledCategories.isEmpty {
@@ -965,7 +982,7 @@ struct CityMapTabView: View {
     // MARK: - Return countdown
 
     private func returnCard(_ trip: Trip) -> some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        TimelineView(.periodic(from: .now, by: appState.settings.effectiveUITickInterval)) { context in
             let now = context.date
             let route = trip.selectedRoute
             let phase = JourneyEngine.phase(for: trip, now: now)

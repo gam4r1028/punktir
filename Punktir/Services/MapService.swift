@@ -24,42 +24,95 @@ struct PlaceSearchResult {
 /// предоставляет, поля остаются пустыми, а интерфейс честно это показывает.
 @MainActor
 final class MapService {
-    func search(category: PlaceCategory, center: CLLocationCoordinate2D, radius: CLLocationDistance = 3500) async throws -> [Place] {
-        let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = category.searchQuery
-        request.region = MKCoordinateRegion(
-            center: center,
-            latitudinalMeters: max(500, radius * 2),
-            longitudinalMeters: max(500, radius * 2)
-        )
-        let response = try await MKLocalSearch(request: request).start()
-        return response.mapItems.compactMap { item in
-            makePlace(from: item, category: category)
+    func search(
+        category: PlaceCategory,
+        center: CLLocationCoordinate2D,
+        radius: CLLocationDistance = 3500,
+        cityName: String? = nil
+    ) async throws -> [Place] {
+        var collected: [String: Place] = [:]
+        // Сначала ищем с названием города. Если MapKit ничего не вернул,
+        // повторяем базовый запрос и всё равно отсекаем всё за пределами радиуса.
+        let queries = [category.searchQuery(city: cityName), category.searchQuery(city: nil)]
+        var uniqueQueries: [String] = []
+        for query in queries where !uniqueQueries.contains(query) {
+            uniqueQueries.append(query)
         }
+        var lastError: Error?
+        for query in uniqueQueries {
+            let request = MKLocalSearch.Request()
+            request.naturalLanguageQuery = query
+            request.region = MKCoordinateRegion(
+                center: center,
+                latitudinalMeters: max(500, radius * 2.4),
+                longitudinalMeters: max(500, radius * 2.4)
+            )
+            do {
+                let response = try await MKLocalSearch(request: request).start()
+                for item in response.mapItems {
+                    guard let place = makePlace(from: item, category: category) else { continue }
+                    guard GeoMath.distanceMeters(from: center, to: place.coordinate) <= radius else { continue }
+                    if collected[place.id] == nil {
+                        collected[place.id] = place
+                    }
+                }
+                if !collected.isEmpty { break }
+            } catch {
+                lastError = error
+            }
+        }
+        if collected.isEmpty, let lastError {
+            throw lastError
+        }
+        return Self.sortedByDistance(Array(collected.values), from: center)
     }
 
     func search(
         categories: [PlaceCategory],
         center: CLLocationCoordinate2D,
-        radius: CLLocationDistance = 3500
+        radius: CLLocationDistance = 3500,
+        cityName: String? = nil
     ) async -> PlaceSearchResult {
         var merged: [String: Place] = [:]
         var errors: [String] = []
         for category in categories {
             if Task.isCancelled { break }
             do {
-                let places = try await search(category: category, center: center, radius: radius)
+                let places = try await search(
+                    category: category,
+                    center: center,
+                    radius: radius,
+                    cityName: cityName
+                )
                 for place in places where merged[place.id] == nil {
-                    merged[place.id] = place
+                    // Один и тот же объект может прийти из разных запросов с
+                    // чуть отличающимися координатами — сравниваем имя и близость.
+                    let duplicate = merged.values.contains { existing in
+                        existing.name.caseInsensitiveCompare(place.name) == .orderedSame
+                            && GeoMath.distanceMeters(from: existing.coordinate, to: place.coordinate) < 80
+                    }
+                    if !duplicate {
+                        merged[place.id] = place
+                    }
                 }
             } catch {
                 errors.append("\(category.title): \(error.localizedDescription)")
             }
         }
         return PlaceSearchResult(
-            places: merged.values.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending },
+            places: Self.sortedByDistance(Array(merged.values), from: center),
             errors: errors
         )
+    }
+
+    /// Сортировка по удалённости от центра поиска (вокзала города назначения).
+    static func sortedByDistance(_ places: [Place], from center: CLLocationCoordinate2D) -> [Place] {
+        places.sorted { lhs, rhs in
+            let dl = GeoMath.distanceMeters(from: center, to: lhs.coordinate)
+            let dr = GeoMath.distanceMeters(from: center, to: rhs.coordinate)
+            if abs(dl - dr) > 5 { return dl < dr }
+            return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+        }
     }
 
     func walkingRoute(from start: CLLocationCoordinate2D, to end: CLLocationCoordinate2D) async -> WalkRoute? {

@@ -29,6 +29,12 @@ struct LiveActivitySyncResult: Equatable {
 /// что использует основной интерфейс. Благодаря этому экран блокировки и
 /// Dynamic Island всегда показывают согласованный этап поездки.
 enum TripActivityContentBuilder {
+    /// За 20 минут до отправления/посадки Live Activity переключается на
+    /// предупреждение «Пора на вокзал».
+    static let stationWarningLead: TimeInterval = 20 * 60
+    /// За час до отправления — акцентный обратный отсчёт вместо серой подготовки.
+    static let departureSoonLead: TimeInterval = 60 * 60
+
     static func attributes(for trip: Trip, stations: [Station]) -> TripActivityAttributes {
         let origin = stations.first(where: { $0.id == trip.originStationID })?.shortName ?? "Отправление"
         let destination = stations.first(where: { $0.id == trip.destinationStationID })?.shortName ?? "Назначение"
@@ -99,6 +105,167 @@ enum TripActivityContentBuilder {
             }
         }
 
+        // Минималистичная фазовая подача: этап задаёт стиль, цвет и главное
+        // время, а старые поля выше остаются для совместимости и честного
+        // источника данных.
+        let stationName: (String) -> String = { id in
+            stations.first(where: { $0.id == id })?.shortName ?? id
+        }
+
+        var style: TripActivityStyle = .idle
+        var tone: TripActivityTone = .neutral
+        var headline = "Пунктир"
+        var detailLine = "Маршрут не выбран"
+        var timerDate: Date?
+        var lineStartName = ""
+        var lineEndName = ""
+        var lineStartDate: Date?
+        var lineEndDate: Date?
+        var lineProgress: Double = 0
+        var isStationWarning = false
+
+        func departureFields(
+            for leg: TrainSegment,
+            label: String
+        ) -> (style: TripActivityStyle, tone: TripActivityTone, headline: String, detail: String, timer: Date, warning: Bool) {
+            let remaining = leg.departure.timeIntervalSince(now)
+            let detail = "\(label) №\(leg.trainNumber) · \(stationName(leg.fromStationID)) → \(stationName(leg.toStationID))"
+            if remaining <= Self.stationWarningLead {
+                return (.stationWarning, .warning, "Пора на вокзал", detail, leg.departure, true)
+            }
+            if remaining <= Self.departureSoonLead {
+                return (.departureSoon, .accent, "До отправления поезда осталось", detail, leg.departure, false)
+            }
+            return (.preparation, .neutral, "Подготовка", detail, leg.departure, false)
+        }
+
+        if current == .completed {
+            style = .completed
+            tone = .neutral
+            headline = "Поездка завершена"
+            detailLine = "Поездка в архиве"
+            timerDate = nil
+        } else if let route {
+            switch current {
+            case .planning, .routeSelected, .ticketsPurchased, .preparation:
+                if let leg = route.outbound.first {
+                    let fields = departureFields(for: leg, label: "Поезд")
+                    style = fields.style
+                    tone = fields.tone
+                    headline = fields.headline
+                    detailLine = fields.detail
+                    timerDate = fields.timer
+                    isStationWarning = fields.warning
+                } else {
+                    style = .preparation
+                    tone = .neutral
+                    headline = "Подготовка"
+                    detailLine = routeSummary
+                    timerDate = event?.date
+                }
+
+            case .outbound, .returnTrip:
+                if let legIndex, route.allSegments.indices.contains(legIndex) {
+                    let leg = route.allSegments[legIndex]
+                    let remaining = leg.departure.timeIntervalSince(now)
+                    if remaining > 0, remaining <= Self.stationWarningLead {
+                        style = .stationWarning
+                        tone = .warning
+                        headline = "Пора на вокзал"
+                        detailLine = "Поезд №\(leg.trainNumber) · \(stationName(leg.fromStationID)) → \(stationName(leg.toStationID))"
+                        timerDate = leg.departure
+                        isStationWarning = true
+                    } else {
+                        style = .transit
+                        tone = .accent
+                        headline = current == .outbound ? "В пути" : "В пути домой"
+                        detailLine = "Поезд №\(leg.trainNumber)"
+                        timerDate = leg.arrival
+                        lineStartName = stationName(leg.fromStationID)
+                        lineEndName = stationName(leg.toStationID)
+                        lineStartDate = leg.departure
+                        lineEndDate = leg.arrival
+                        let duration = leg.arrival.timeIntervalSince(leg.departure)
+                        if duration > 0 {
+                            lineProgress = min(1, max(0, now.timeIntervalSince(leg.departure) / duration))
+                        }
+                    }
+                } else {
+                    style = .transit
+                    tone = .accent
+                    headline = current == .outbound ? "В пути" : "В пути домой"
+                    detailLine = event?.subtitle ?? legLabel
+                    timerDate = event?.date
+                }
+
+            case .transfer, .returnTransfer:
+                style = .transfer
+                headline = "Пересадка"
+                if let legIndex, route.allSegments.indices.contains(legIndex) {
+                    let leg = route.allSegments[legIndex]
+                    detailLine = "Поезд №\(leg.trainNumber) · \(stationName(leg.fromStationID)) → \(stationName(leg.toStationID))"
+                    timerDate = leg.departure
+                    if leg.departure.timeIntervalSince(now) <= Self.stationWarningLead {
+                        tone = .warning
+                        isStationWarning = true
+                    } else {
+                        tone = .violet
+                    }
+                } else {
+                    tone = .violet
+                    detailLine = event?.title ?? legLabel
+                    timerDate = event?.date
+                }
+
+            case .arrival, .inCity:
+                let inboundFirst = route.inbound.first
+                let returnDetail: String = {
+                    if let leg = inboundFirst {
+                        return "Обратный поезд №\(leg.trainNumber) в \(DateFormatters.time.string(from: leg.departure)) из \(stationName(leg.fromStationID))"
+                    }
+                    return event?.subtitle ?? ""
+                }()
+                if let leg = inboundFirst, leg.departure.timeIntervalSince(now) <= Self.stationWarningLead {
+                    style = .stationWarning
+                    tone = .warning
+                    headline = "Пора на вокзал"
+                    detailLine = "Обратный поезд №\(leg.trainNumber) в \(DateFormatters.time.string(from: leg.departure))"
+                    timerDate = leg.departure
+                    isStationWarning = true
+                } else {
+                    style = .city
+                    tone = .positive
+                    headline = current == .arrival ? "Прибытие" : "В городе"
+                    detailLine = returnDetail
+                    timerDate = event?.date
+                }
+
+            case .returnPreparation:
+                if let leg = route.inbound.first {
+                    let fields = departureFields(for: leg, label: "Обратный поезд")
+                    style = fields.style
+                    tone = fields.tone
+                    headline = fields.headline
+                    detailLine = fields.detail
+                    timerDate = fields.timer
+                    isStationWarning = fields.warning
+                } else {
+                    style = .preparation
+                    tone = .neutral
+                    headline = "Подготовка"
+                    detailLine = routeSummary
+                    timerDate = event?.date
+                }
+
+            case .completed:
+                style = .completed
+                tone = .neutral
+                headline = "Поездка завершена"
+                detailLine = "Поездка в архиве"
+                timerDate = nil
+            }
+        }
+
         return TripActivityAttributes.ContentState(
             phaseRaw: current.rawValue,
             phaseTitle: current.title,
@@ -114,7 +281,18 @@ enum TripActivityContentBuilder {
             isLiveData: route?.dataStatus == .live,
             gpsStateText: gpsText,
             updatedAt: now,
-            returnDate: route?.returnDeparture
+            returnDate: route?.returnDeparture,
+            styleRaw: style.rawValue,
+            toneRaw: tone.rawValue,
+            headline: headline,
+            detailLine: detailLine,
+            timerDate: timerDate,
+            lineStartName: lineStartName,
+            lineEndName: lineEndName,
+            lineStartDate: lineStartDate,
+            lineEndDate: lineEndDate,
+            lineProgress: lineProgress,
+            isStationWarning: isStationWarning
         )
     }
 

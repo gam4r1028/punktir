@@ -4,6 +4,7 @@ enum NotificationKind: String, Codable, CaseIterable {
     case checkTicket
     case timeToLeave
     case departureSoon
+    case stationBoarding
     case stationArrival
     case transferArrival
     case nextTrainSoon
@@ -15,6 +16,7 @@ enum NotificationKind: String, Codable, CaseIterable {
         case .checkTicket: return "Проверка билетов"
         case .timeToLeave: return "Выход на вокзал"
         case .departureSoon: return "Скоро отправление"
+        case .stationBoarding: return "Пора на вокзал"
         case .stationArrival: return "Прибытие на станцию"
         case .transferArrival: return "Прибытие на пересадку"
         case .nextTrainSoon: return "Следующий поезд"
@@ -91,6 +93,12 @@ enum NotificationPlanner {
                 title: "Скоро отправление",
                 body: "Поезд №\(firstOutbound.trainNumber) \(originName) → \(outbound.count > 1 ? stationName(firstOutbound.toStationID) : destinationName) отправляется в \(DateFormatters.time.string(from: firstDeparture)).",
                 date: firstDeparture.addingTimeInterval(-30 * 60)
+            )
+            add(
+                .stationBoarding,
+                title: "Пора на вокзал",
+                body: "До поезда №\(firstOutbound.trainNumber) из \(originName) осталось 20 минут. Выходите к вокзалу и на платформу.",
+                date: firstDeparture.addingTimeInterval(-20 * 60)
             )
         }
 

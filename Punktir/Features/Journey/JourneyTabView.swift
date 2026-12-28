@@ -48,7 +48,7 @@ struct JourneyTabView: View {
     private func accompaniedContent(_ trip: Trip) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
+                TimelineView(.periodic(from: .now, by: appState.settings.effectiveUITickInterval)) { context in
                     let now = context.date
                     let phase = JourneyEngine.phase(for: trip, now: now)
                     VStack(alignment: .leading, spacing: 16) {
@@ -405,7 +405,7 @@ struct JourneyTabView: View {
     // MARK: - Upcoming events
 
     private func upcomingEventsSection(trip: Trip) -> some View {
-        TimelineView(.periodic(from: .now, by: 30)) { context in
+        TimelineView(.periodic(from: .now, by: appState.settings.batterySaverEnabled ? 60 : 30)) { context in
             let now = context.date
             let phase = JourneyEngine.phase(for: trip, now: now)
             let events = upcomingEvents(for: trip, phase: phase, now: now)
@@ -500,7 +500,7 @@ struct JourneyTabView: View {
     // MARK: - Segment timeline
 
     private func timelineSection(trip: Trip) -> some View {
-        TimelineView(.periodic(from: .now, by: 30)) { context in
+        TimelineView(.periodic(from: .now, by: appState.settings.batterySaverEnabled ? 60 : 30)) { context in
             let phase = JourneyEngine.phase(for: trip, now: context.date)
             let currentIndex = JourneyEngine.currentLegIndex(for: trip, phase: phase)
             CardShell(padding: 16) {
@@ -706,7 +706,7 @@ struct JourneyTabView: View {
     // MARK: - Live Activity
 
     private func liveActivitySection(_ trip: Trip) -> some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        TimelineView(.periodic(from: .now, by: appState.settings.effectiveUITickInterval)) { context in
             let now = context.date
             let phase = JourneyEngine.phase(for: trip, now: now)
             let content = TripActivityContentBuilder.content(
@@ -964,113 +964,51 @@ struct LockScreenPreview: View {
     let tripTitle: String
     let now: Date
 
+    private var tint: Color {
+        switch content.tone {
+        case .neutral: return Color.white.opacity(0.88)
+        case .accent: return Color(red: 0.42, green: 0.68, blue: 1.0)
+        case .violet: return Color(red: 0.74, green: 0.61, blue: 1.0)
+        case .warning: return Color(red: 1.0, green: 0.72, blue: 0.36)
+        case .positive: return Color(red: 0.34, green: 0.90, blue: 0.68)
+        }
+    }
+
+    private var headline: String {
+        content.headline.isEmpty ? content.phaseTitle : content.headline
+    }
+
+    private var detail: String {
+        content.detailLine.isEmpty ? content.nextStopName : content.detailLine
+    }
+
+    private var countdownCaption: String {
+        switch content.style {
+        case .preparation, .departureSoon, .stationWarning:
+            return "до отправления"
+        case .transfer:
+            return "до следующего поезда"
+        case .city:
+            return content.headline == "Прибытие" ? "до выхода в город" : "до вокзала"
+        case .idle, .transit, .completed:
+            return ""
+        }
+    }
+
+    private var isCountdownStyle: Bool {
+        switch content.style {
+        case .preparation, .departureSoon, .stationWarning, .transfer, .city:
+            return true
+        case .idle, .transit, .completed:
+            return false
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: "tram.fill")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 22, height: 22)
-                    .background(Color.white.opacity(0.18), in: Circle())
-                Text("ПУНКТИР")
-                    .font(.system(size: 11, weight: .heavy, design: .rounded))
-                    .tracking(1.2)
-                    .foregroundStyle(.white.opacity(0.9))
-                Spacer(minLength: 4)
-                Text(content.isLiveData ? "Расписание: live" : "Расписание: снимок или кэш")
-                    .font(.system(size: 10, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.78))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
-
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: content.phaseSymbol)
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
-                    .background(Color.white.opacity(0.16), in: Circle())
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(content.phaseTitle)
-                        .font(.system(.headline, design: .rounded, weight: .bold))
-                        .foregroundStyle(.white)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Text(tripTitle)
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.72))
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 6)
-                VStack(alignment: .trailing, spacing: 2) {
-                    Text(content.countdownTitle)
-                        .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.72))
-                        .multilineTextAlignment(.trailing)
-                        .lineLimit(2)
-                    if let date = content.countdownDate {
-                        if date > now {
-                            Text(CountdownFormat.text(until: date, now: now))
-                                .font(.system(.subheadline, design: .rounded, weight: .heavy))
-                                .foregroundStyle(.white)
-                                .monospacedDigit()
-                        } else {
-                            Text("00:00")
-                                .font(.system(.subheadline, design: .rounded, weight: .heavy))
-                                .foregroundStyle(.white)
-                                .monospacedDigit()
-                        }
-                    } else {
-                        Text("—")
-                            .font(.system(.subheadline, design: .rounded, weight: .heavy))
-                            .foregroundStyle(.white.opacity(0.8))
-                    }
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(content.routeSummary)
-                    .font(.system(.footnote, design: .rounded, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.92))
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 6) {
-                    Image(systemName: "mappin.and.ellipse")
-                        .font(.caption.weight(.bold))
-                    Text(content.nextStopName)
-                        .font(.caption.weight(.semibold))
-                        .lineLimit(2)
-                    if let date = content.nextStopTime {
-                        Text("· \(DateFormatters.dateTime.string(from: date))")
-                            .font(.caption)
-                            .monospacedDigit()
-                            .lineLimit(1)
-                    }
-                }
-                .foregroundStyle(.white.opacity(0.86))
-            }
-
-            PreviewProgressBar(value: content.progress)
-
-            HStack(spacing: 8) {
-                Text(content.legLabel)
-                    .lineLimit(1)
-                Spacer(minLength: 4)
-                Text(content.gpsStateText)
-                    .lineLimit(1)
-            }
-            .font(.system(size: 11, weight: .semibold, design: .rounded))
-            .foregroundStyle(.white.opacity(0.76))
-
-            HStack(alignment: .top, spacing: 8) {
-                Text(content.statusLine)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 4)
-                Text("обновлено \(DateFormatters.time.string(from: content.updatedAt))")
-                    .monospacedDigit()
-                    .lineLimit(1)
-            }
-            .font(.caption2)
-            .foregroundStyle(.white.opacity(0.62))
+            header
+            mainContent
+            footer
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1087,7 +1025,226 @@ struct LockScreenPreview: View {
                 .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Предпросмотр Live Activity. Этап: \(content.phaseTitle). \(content.nextStopName). \(content.countdownTitle).")
+        .accessibilityLabel("Предпросмотр Live Activity. \(headline). \(detail). \(isCountdownStyle ? countdownCaption : content.routeSummary).")
+    }
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Image(systemName: content.phaseSymbol)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(tint)
+                .frame(width: 24, height: 24)
+                .background(tint.opacity(0.18), in: Circle())
+            Text("ПУНКТИР")
+                .font(.system(size: 11, weight: .heavy, design: .rounded))
+                .tracking(1.2)
+                .foregroundStyle(.white.opacity(0.9))
+            Text(tripTitle)
+                .font(.system(.caption2, design: .rounded, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.62))
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Text(content.isLiveData ? "Расписание: live" : "Расписание: снимок или кэш")
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.78))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+    }
+
+    @ViewBuilder
+    private var mainContent: some View {
+        switch content.style {
+        case .transit:
+            transitContent
+        case .completed, .idle:
+            statusContent
+        case .preparation, .departureSoon, .stationWarning, .transfer, .city:
+            countdownContent
+        }
+    }
+
+    private var countdownContent: some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(headline)
+                    .font(.system(.headline, design: .rounded, weight: .bold))
+                    .foregroundStyle(tint)
+                    .fixedSize(horizontal: false, vertical: true)
+                if !detail.isEmpty {
+                    Text(detail)
+                        .font(.system(.caption, design: .rounded, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.78))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 6)
+            VStack(alignment: .trailing, spacing: 1) {
+                Text(countdownCaption)
+                    .font(.system(size: 10, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.70))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                if let timer = content.timerDate, timer > now {
+                    Text(CountdownFormat.text(until: timer, now: now))
+                        .font(.system(.title2, design: .rounded, weight: .heavy))
+                        .foregroundStyle(tint)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.65)
+                } else {
+                    Text(content.timerDate == nil ? "—" : "00:00")
+                        .font(.system(.title2, design: .rounded, weight: .heavy))
+                        .foregroundStyle(tint.opacity(0.85))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                }
+                if let timer = content.timerDate {
+                    Text("в \(DateFormatters.time.string(from: timer))")
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.68))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: 150, alignment: .trailing)
+        }
+    }
+
+    private var transitContent: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(headline)
+                    .font(.system(.headline, design: .rounded, weight: .bold))
+                    .foregroundStyle(tint)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                if !detail.isEmpty {
+                    Text(detail)
+                        .font(.system(.caption2, design: .rounded, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.72))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.72)
+                }
+                Spacer(minLength: 4)
+                if let arrival = content.lineEndDate ?? content.timerDate {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text("прибытие")
+                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.68))
+                        Text(DateFormatters.time.string(from: arrival))
+                            .font(.system(.title3, design: .rounded, weight: .heavy))
+                            .foregroundStyle(tint)
+                            .monospacedDigit()
+                    }
+                }
+            }
+            if !content.lineStartName.isEmpty, !content.lineEndName.isEmpty {
+                PreviewTransitLine(
+                    startName: content.lineStartName,
+                    endName: content.lineEndName,
+                    startDate: content.lineStartDate,
+                    endDate: content.lineEndDate,
+                    progress: content.lineProgress,
+                    tint: tint
+                )
+            } else {
+                PreviewProgressBar(value: content.progress)
+            }
+        }
+    }
+
+    private var statusContent: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(headline)
+                .font(.system(.title3, design: .rounded, weight: .bold))
+                .foregroundStyle(tint)
+                .fixedSize(horizontal: false, vertical: true)
+            if !detail.isEmpty {
+                Text(detail)
+                    .font(.system(.caption, design: .rounded, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.72))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            Label(content.gpsStateText, systemImage: "location.fill")
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            Spacer(minLength: 4)
+            Text("обновлено \(DateFormatters.time.string(from: content.updatedAt))")
+                .monospacedDigit()
+                .lineLimit(1)
+        }
+        .font(.system(size: 11, weight: .semibold, design: .rounded))
+        .foregroundStyle(.white.opacity(0.68))
+    }
+}
+
+/// Линия пути в предпросмотре: станции, время и точка текущей позиции.
+private struct PreviewTransitLine: View {
+    let startName: String
+    let endName: String
+    let startDate: Date?
+    let endDate: Date?
+    let progress: Double
+    let tint: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            GeometryReader { proxy in
+                let usable = max(0, proxy.size.width - 10)
+                let clamped = min(1, max(0, progress))
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(Color.white.opacity(0.18))
+                        .frame(height: 4)
+                    Capsule()
+                        .fill(tint)
+                        .frame(width: max(4, usable * clamped), height: 4)
+                    Circle()
+                        .fill(tint)
+                        .frame(width: 10, height: 10)
+                        .overlay(Circle().stroke(Color.black.opacity(0.25), lineWidth: 1))
+                        .offset(x: usable * clamped)
+                }
+                .frame(maxHeight: .infinity, alignment: .center)
+            }
+            .frame(height: 12)
+
+            HStack(alignment: .top, spacing: 6) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(startName)
+                        .font(.system(.caption2, design: .rounded, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    if let startDate {
+                        Text(DateFormatters.time.string(from: startDate))
+                            .font(.system(.caption2, design: .rounded, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.62))
+                            .monospacedDigit()
+                    }
+                }
+                Spacer(minLength: 4)
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text(endName)
+                        .font(.system(.caption2, design: .rounded, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.9))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    if let endDate {
+                        Text(DateFormatters.time.string(from: endDate))
+                            .font(.system(.caption2, design: .rounded, weight: .semibold))
+                            .foregroundStyle(tint)
+                            .monospacedDigit()
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -233,6 +233,7 @@ def validate_routes(report: Report, stations: dict[str, dict]) -> dict:
         fares = segment.get("fares")
         if not report.check(isinstance(fares, list), f"{where}: fares должен быть массивом"):
             fares = []
+        seen_fare_keys: set[tuple] = set()
         for fare_index, fare in enumerate(fares):
             fwhere = f"{where}.fares[{fare_index}]"
             if not report.check(isinstance(fare, dict), f"{fwhere}: тариф должен быть объектом"):
@@ -248,6 +249,13 @@ def validate_routes(report: Report, stations: dict[str, dict]) -> dict:
             if known is True:
                 report.check(seats is not None, f"{fwhere}: при seatsKnown=true количество мест должно быть указано")
             report.check(fare.get("currency") == "BYN", f"{fwhere}: валюта должна быть BYN")
+            if isinstance(fare.get("name"), str) and is_number(price):
+                fare_key = (fare["name"].strip().casefold(), round(float(price), 2))
+                report.check(
+                    fare_key not in seen_fare_keys,
+                    f"{fwhere}: дублирующийся тариф {fare['name']!r} с той же ценой {price!r}",
+                )
+                seen_fare_keys.add(fare_key)
 
         status = segment.get("dataStatus")
         method = segment.get("dataMethod")

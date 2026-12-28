@@ -1,6 +1,7 @@
 import XCTest
 import Foundation
 import UIKit
+import CoreLocation
 @testable import Punktir
 
 final class PersistenceServiceTests: XCTestCase {
@@ -252,6 +253,64 @@ final class PersistenceServiceTests: XCTestCase {
         XCTAssertTrue(minimal.trips.isEmpty)
         XCTAssertTrue(minimal.onboardingCompleted)
         XCTAssertEqual(minimal.settings, AppSettings())
+    }
+
+    // MARK: - Совместимость настроек и режим экономии
+
+    func testLegacySettingsWithoutBatterySaverDecodeWithDefaults() throws {
+        let legacy = #"""
+        {
+          "schemaVersion": 1,
+          "trips": [],
+          "settings": {
+            "appearance": "dark",
+            "gpsEnabled": false,
+            "refreshIntervalMinutes": 60,
+            "hapticsEnabled": false
+          },
+          "onboardingCompleted": true
+        }
+        """#
+        try Data(legacy.utf8).write(to: service.stateURL)
+
+        let loaded = try service.load()
+        XCTAssertEqual(loaded.settings.appearance, .dark)
+        XCTAssertFalse(loaded.settings.gpsEnabled)
+        XCTAssertEqual(loaded.settings.refreshIntervalMinutes, 60)
+        XCTAssertFalse(loaded.settings.hapticsEnabled)
+        XCTAssertFalse(loaded.settings.batterySaverEnabled, "Старый state.json без нового поля загружается с выключенным режимом")
+        XCTAssertEqual(loaded.settings.gpsUpdateFrequency, .fifteenSeconds)
+        XCTAssertEqual(loaded.settings.notifications, NotificationPreferences())
+        XCTAssertTrue(loaded.onboardingCompleted)
+    }
+
+    func testBatterySaverTightensGPSAndBackgroundIntervals() {
+        var settings = AppSettings()
+        settings.gpsUpdateFrequency = .fiveSeconds
+        settings.gpsAccuracy = .best
+        settings.backgroundTrackingEnabled = true
+        settings.refreshIntervalMinutes = 10
+        XCTAssertEqual(settings.effectiveGPSAccuracy, kCLLocationAccuracyBest)
+        XCTAssertEqual(settings.effectiveDistanceFilter, 25)
+        XCTAssertTrue(settings.effectiveBackgroundTrackingEnabled)
+        XCTAssertEqual(settings.effectiveUITickInterval, 1)
+        XCTAssertEqual(settings.effectivePhaseWatcherInterval, 15)
+
+        settings.batterySaverEnabled = true
+        XCTAssertEqual(settings.effectiveGPSAccuracy, kCLLocationAccuracyNearestTenMeters)
+        XCTAssertEqual(settings.effectiveDistanceFilter, 200)
+        XCTAssertFalse(settings.effectiveBackgroundTrackingEnabled, "Фоновое отслеживание приостанавливается")
+        XCTAssertTrue(settings.effectivePausesLocationUpdatesAutomatically)
+        XCTAssertEqual(settings.effectiveSignalWatchInterval, 15)
+        XCTAssertEqual(settings.effectiveUITickInterval, 5)
+        XCTAssertEqual(settings.effectivePhaseWatcherInterval, 60)
+        XCTAssertEqual(settings.effectiveLiveActivityResyncInterval, 1800)
+        XCTAssertEqual(settings.effectiveRefreshIntervalMinutes, 60)
+
+        settings.refreshIntervalMinutes = 120
+        XCTAssertEqual(settings.effectiveRefreshIntervalMinutes, 240)
+        settings.gpsAccuracy = .hundredMeters
+        XCTAssertEqual(settings.effectiveGPSAccuracy, kCLLocationAccuracyHundredMeters)
     }
 
     // MARK: - Ошибки чтения

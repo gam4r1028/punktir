@@ -27,6 +27,8 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
         var title: String
         var bodyText: String
         var looksLikeChallenge: Bool
+        var href: String?
+        var readyState: String?
     }
 
     func fetchRoutePages(_ requests: [RouteFetchRequest]) async throws -> [RawParsedPage] {
@@ -87,6 +89,17 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
     // MARK: - Loading one route page
 
     private func loadAndParse(_ request: RouteFetchRequest, in view: WKWebView) async -> RawParsedPage {
+        if Task.isCancelled {
+            return RawParsedPage(id: request.id, status: 0, rows: [], notFound: false, challenge: false, message: "Загрузка отменена")
+        }
+        // Скрытый WKWebView переиспользуется между запросами. Без очистки
+        // предыдущего документа первая проверка DOM могла прочитать ещё старую
+        // страницу (другие станции/дату) и принять её за результат нового запроса.
+        await resetDocument(in: view)
+        if Task.isCancelled {
+            return RawParsedPage(id: request.id, status: 0, rows: [], notFound: false, challenge: false, message: "Загрузка отменена")
+        }
+
         var urlRequest = URLRequest(url: request.url)
         urlRequest.timeoutInterval = 30
         urlRequest.cachePolicy = .reloadIgnoringLocalCacheData
@@ -100,12 +113,18 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
             if Task.isCancelled {
                 return RawParsedPage(id: request.id, status: 0, rows: [], notFound: false, challenge: false, message: "Загрузка отменена")
             }
-            try? await Task.sleep(nanoseconds: 700_000_000)
+            try? await Task.sleep(nanoseconds: 600_000_000)
 
             let value = try? await view.evaluateJavaScript(Self.domParserScript)
             guard let raw = value as? String,
                   let data = raw.data(using: .utf8),
                   let probe = try? JSONDecoder().decode(DOMProbe.self, from: data) else {
+                continue
+            }
+
+            let href = probe.href ?? ""
+            if href.isEmpty || href == "about:blank" {
+                stableEmptyPages = 0
                 continue
             }
 
@@ -117,15 +136,26 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
                 continue
             }
 
-            if !probe.rows.isEmpty || probe.notFound {
-                return RawParsedPage(id: request.id, status: 200, rows: probe.rows, notFound: probe.notFound, challenge: false, message: nil)
+            // Принимаем только DOM той страницы, которую запросили сейчас:
+            // это дополнительная защита от устаревшего документа при медленной сети.
+            guard isExpectedRoutePage(href, request: request) else {
+                stableEmptyPages = 0
+                continue
+            }
+
+            let readyState = probe.readyState ?? "complete"
+            if !probe.rows.isEmpty {
+                return RawParsedPage(id: request.id, status: 200, rows: probe.rows, notFound: false, challenge: false, message: nil)
+            }
+            if probe.notFound, readyState == "complete" {
+                return RawParsedPage(id: request.id, status: 200, rows: [], notFound: true, challenge: false, message: nil)
             }
 
             // Страница расписания действительно загрузилась, но поездов нет.
             // Ждём несколько проверок, чтобы не принять ещё не отрисованную таблицу за пустой результат.
-            if title.contains("Расписание"), probe.bodyText.count > 80 {
+            if readyState == "complete", title.contains("Расписание"), probe.bodyText.count > 80 {
                 stableEmptyPages += 1
-                if stableEmptyPages >= 3 {
+                if stableEmptyPages >= 4 {
                     return RawParsedPage(id: request.id, status: 200, rows: [], notFound: true, challenge: false, message: nil)
                 }
             } else {
@@ -139,68 +169,374 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
         return RawParsedPage(id: request.id, status: 0, rows: [], notFound: false, challenge: false, message: "Не удалось дождаться расписания от pass.rw.by")
     }
 
+    private func resetDocument(in view: WKWebView) async {
+        view.stopLoading()
+        view.loadHTMLString("<!doctype html><html><head><meta charset='utf-8'></head><body></body></html>", baseURL: nil)
+        let deadline = Date().addingTimeInterval(2)
+        while Date() < deadline {
+            let value = try? await view.evaluateJavaScript("window.location.href")
+            if let href = value as? String, href == "about:blank" || href.isEmpty {
+                return
+            }
+            try? await Task.sleep(nanoseconds: 50_000_000)
+        }
+    }
+
+    private func isExpectedRoutePage(_ href: String, request: RouteFetchRequest) -> Bool {
+        guard let components = URLComponents(string: href),
+              let host = components.host?.lowercased(),
+              host == "pass.rw.by" || host.hasSuffix(".rw.by"),
+              components.path.contains("/route") else {
+            return false
+        }
+        let query = Dictionary(
+            (components.queryItems ?? []).map { ($0.name, $0.value ?? "") },
+            uniquingKeysWith: { _, latest in latest }
+        )
+        let fromCode = query["from_exp"] ?? ""
+        let toCode = query["to_exp"] ?? ""
+        let date = query["date"] ?? ""
+        if !fromCode.isEmpty, fromCode != request.fromExpressCode { return false }
+        if !toCode.isEmpty, toCode != request.toExpressCode { return false }
+        if date == request.dayKey { return true }
+        return fromCode == request.fromExpressCode && toCode == request.toExpressCode
+    }
+
     // MARK: - DOM parser
 
     /// Выполняется в контексте открытой страницы pass.rw.by и возвращает JSON
     /// с массивом `rows` в формате `RawParsedRow`.
     private static let domParserScript = #"""
     (() => {
-      const clean = (v) => (v || '').replace(/\s+/g, ' ').trim();
-      const wraps = Array.from(document.querySelectorAll('.sch-table__body-wrap .sch-table__row-wrap'));
-      const rows = wraps.map((wrap) => {
-        const row = wrap.querySelector('.sch-table__row');
-        if (!row) return null;
-        let number = clean((row.querySelector('.train-number') || {}).textContent);
-        if (!number) number = clean(row.getAttribute('data-train-number')).split('_')[0];
-        let lastName = '';
-        const fares = Array.from(row.querySelectorAll('.sch-table__cell.cell-4 .sch-table__t-item')).map((item) => {
-          let name = clean((item.querySelector('.sch-table__t-name') || {}).textContent);
-          if (name) lastName = name; else name = lastName;
-          const q = item.querySelector('.sch-table__t-quant');
-          const qSpanText = q ? clean((q.querySelector('span') || {}).textContent) : '';
-          const qDigits = qSpanText.replace(/\D/g, '');
-          const byn = item.querySelector('[data-cost-byn]');
-          let price = byn ? parseFloat(String(byn.getAttribute('data-cost-byn')).replace(',', '.')) : null;
-          if (price === null || isNaN(price)) {
-            const costText = clean((item.querySelector('.ticket-cost') || {}).textContent).replace(',', '.');
-            const m = costText.match(/[\d]+(?:\.[\d]+)?/);
-            price = m ? parseFloat(m[0]) : null;
-          }
-          const seatsKnown = qDigits.length > 0;
-          return {
-            name: name,
-            price: (price === null || isNaN(price)) ? null : price,
-            seats: seatsKnown ? parseInt(qDigits, 10) : null,
-            seatsKnown: seatsKnown,
-            currency: 'BYN'
-          };
-        });
-        if (fares.length === 0) {
-          const tickets = row.querySelector('.sch-table__cell.cell-4 .sch-table__tickets');
-          const text = clean(tickets ? tickets.textContent : '');
-          const m = text.match(/([\d]+[.,][\d]+)/);
-          if (m) fares.push({ name: 'Полный', price: parseFloat(m[1].replace(',', '.')), seats: null, seatsKnown: false, currency: 'BYN' });
+      const clean = (v) => String(v == null ? '' : v)
+        .replace(/[\u00a0\u202f\u2009]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      // Понимает «14,79», «1 234,50», «14.79», «от 14,79 BYN» и не превращает
+      // случайные даты/время из текста в цену.
+      const parseNumber = (raw) => {
+        if (raw === null || raw === undefined) return null;
+        const text = String(raw).replace(/[\u00a0\u202f\u2009\s]/g, '');
+        const match = text.match(/-?\d[\d.,]*/);
+        if (!match) return null;
+        let token = match[0].replace(/[.,]+$/, '');
+        const lastComma = token.lastIndexOf(',');
+        const lastDot = token.lastIndexOf('.');
+        if (lastComma !== -1 && lastDot !== -1) {
+          if (lastComma > lastDot) token = token.replace(/\./g, '').replace(/,/g, '.');
+          else token = token.replace(/,/g, '');
+        } else if (lastComma !== -1) {
+          token = token.replace(/,/g, '.');
         }
-        const durEl = row.querySelector('.train-duration-time');
+        const dotCount = (token.match(/\./g) || []).length;
+        if (dotCount > 1) {
+          const last = token.lastIndexOf('.');
+          token = token.slice(0, last).replace(/\./g, '') + token.slice(last);
+        }
+        const value = parseFloat(token);
+        return Number.isFinite(value) ? value : null;
+      };
+
+      const normalizeCurrency = (raw) => {
+        const upper = clean(raw).toUpperCase();
+        if (!upper) return 'BYN';
+        if (upper.indexOf('BYN') !== -1) return 'BYN';
+        const letters = upper.replace(/[^A-Z]/g, '');
+        return letters.length >= 3 ? letters.slice(0, 3) : upper;
+      };
+
+      const parseDurationMinutes = (raw) => {
+        const text = clean(raw).toLowerCase();
+        if (!text) return 0;
+        let total = 0;
+        const hours = text.match(/(\d+)\s*(?:ч|час(?:а|ов)?|h|hour(?:s)?)/);
+        const minutes = text.match(/(\d+)\s*(?:мин[а-я]*|min(?:ute)?s?|m\b)/);
+        if (hours) total += parseInt(hours[1], 10) * 60;
+        if (minutes) total += parseInt(minutes[1], 10);
+        if (total > 0) return total;
+        const hm = text.match(/(\d{1,2})\s*:\s*(\d{2})/);
+        if (hm) return parseInt(hm[1], 10) * 60 + parseInt(hm[2], 10);
+        const onlyDigits = text.match(/^\d+$/);
+        return onlyDigits ? parseInt(onlyDigits[0], 10) : 0;
+      };
+
+      const readPriceElement = (el, fallbackCurrencyEl) => {
+        if (!el) return null;
+        const attr = el.hasAttribute('data-cost-byn') ? el.getAttribute('data-cost-byn') : null;
+        let price = attr !== null && clean(attr) !== '' ? parseNumber(attr) : null;
+        if (price === null) {
+          const costEl = el.querySelector ? el.querySelector('.ticket-cost') : null;
+          price = parseNumber(costEl ? costEl.textContent : el.textContent);
+        }
+        if (price === null) return null;
+        const currencyEl = (el.querySelector && el.querySelector('.ticket-currency')) || fallbackCurrencyEl;
+        const currencyAttr = el.getAttribute('data-currency-byn');
+        const currencyText = currencyEl && currencyEl.textContent ? currencyEl.textContent : '';
         return {
-          number: number,
-          trainType: clean(row.getAttribute('data-train-type')),
-          title: clean((row.querySelector('.train-route') || row.querySelector('.sch-table__route') || {}).textContent),
-          dep: clean((row.querySelector('.train-from-time') || {}).textContent),
-          arr: clean((row.querySelector('.train-to-time') || {}).textContent),
-          from: clean((row.querySelector('.train-from-name') || {}).textContent),
-          to: clean((row.querySelector('.train-to-name') || {}).textContent),
-          durationMin: parseInt(durEl ? (durEl.getAttribute('data-value') || '0') : '0', 10) || 0,
-          days: clean((row.querySelector('.sch-table__descr') || {}).textContent).replace('Дни курсирования:', '').trim(),
-          fares: fares.filter((f) => f.price !== null && !isNaN(f.price)),
-          ticketSalesAllowed: row.getAttribute('data-ticket_selling_allowed') === 'true'
+          price: price,
+          currency: normalizeCurrency(currencyAttr || currencyText)
         };
-      }).filter(Boolean);
-      const bodyText = clean(document.body ? (document.body.innerText || document.body.textContent) : '');
+      };
+
+      // В одном .sch-table__t-item сайт может показать несколько цен
+      // (например, два тарифа для одной категории мест). Сохраняем каждую
+      // уникальную цену, но не считаем дубликатом одну и ту же цену.
+      const readFarePrices = (item) => {
+        const results = [];
+        const seen = new Set();
+        const add = (entry) => {
+          if (!entry || entry.price === null || !Number.isFinite(entry.price) || entry.price < 0) return;
+          const key = entry.currency + '|' + entry.price.toFixed(4);
+          if (seen.has(key)) return;
+          seen.add(key);
+          results.push(entry);
+        };
+        const bynEls = Array.from(item.querySelectorAll('[data-cost-byn]'));
+        if (bynEls.length) {
+          bynEls.forEach((el) => add(readPriceElement(el, null)));
+        } else {
+          const costEls = Array.from(item.querySelectorAll('.ticket-cost'));
+          const fallbackCurrencyEl = item.querySelector('.ticket-currency');
+          costEls.forEach((el) => {
+            const wrap = el.closest('.ticket-wrap') || item;
+            const currencyEl = wrap.querySelector('.ticket-currency') || fallbackCurrencyEl;
+            add({
+              price: parseNumber(el.textContent),
+              currency: normalizeCurrency(currencyEl ? currencyEl.textContent : '')
+            });
+          });
+          if (costEls.length === 0 && item.hasAttribute('data-cost-byn')) {
+            add(readPriceElement(item, null));
+          }
+        }
+        return results;
+      };
+
+      const knownTypes = [
+        'regional_economy',
+        'regional_business',
+        'interregional_economy',
+        'interregional_business',
+        'international'
+      ];
+
+      let wrapNodes = Array.from(document.querySelectorAll('.sch-table__body-wrap .sch-table__row-wrap'));
+      if (wrapNodes.length === 0) {
+        const directRows = Array.from(document.querySelectorAll(
+          '.sch-table__body-wrap .sch-table__row, .sch-table__row[data-train-number]'
+        ));
+        wrapNodes = directRows.map((row) => row.closest('.sch-table__row-wrap') || row);
+      }
+
+      const seenRows = new Set();
+      const rows = [];
+      wrapNodes.forEach((wrap) => {
+        const row = wrap.classList && wrap.classList.contains('sch-table__row')
+          ? wrap
+          : wrap.querySelector('.sch-table__row');
+        if (!row) return;
+        if (wrap.hidden || wrap.getAttribute('aria-hidden') === 'true') return;
+
+        const trainIdAttr = clean(row.getAttribute('data-train-id'));
+        let number = clean((row.querySelector('.train-number') || {}).textContent);
+        if (!number) {
+          // У региональных поездов data-train-number может быть длинным
+          // идентификатором нитки вида «6421_1_9614068_g25_4».
+          const rawDataNumber = clean(row.getAttribute('data-train-number'));
+          number = rawDataNumber ? clean(rawDataNumber.split('_')[0]) : '';
+        }
+        if (!number) {
+          const link = row.querySelector('a[href*="train="]');
+          if (link) {
+            try {
+              const linkURL = new URL(link.getAttribute('href'), location.href);
+              number = clean(linkURL.searchParams.get('train'));
+            } catch (e) {}
+          }
+        }
+        if (!number && trainIdAttr.indexOf('_') !== -1) {
+          const parts = trainIdAttr.split('_');
+          number = clean(parts.length > 1 ? parts[1] : '');
+        }
+        const routeText = clean((row.querySelector('.sch-table__route') || {}).textContent);
+        if (!number && routeText) {
+          const numberMatch = routeText.match(/^(\d+[A-Za-zА-Яа-яЁё]?)/);
+          if (numberMatch) number = numberMatch[1];
+        }
+
+        const depEl = row.querySelector('.train-from-time')
+          || row.querySelector('.sch-table__col.departure .sch-table__time');
+        const arrEl = row.querySelector('.train-to-time')
+          || row.querySelector('.sch-table__col.arrival .sch-table__time');
+        const dep = clean(depEl ? depEl.textContent : '');
+        const arr = clean(arrEl ? arrEl.textContent : '');
+
+        const rowKey = trainIdAttr || (number + '|' + dep + '|' + arr);
+        if (seenRows.has(rowKey)) return;
+        seenRows.add(rowKey);
+
+        let title = clean((row.querySelector('.train-route') || {}).textContent);
+        if (!title && routeText) {
+          title = (number && routeText.indexOf(number) === 0)
+            ? clean(routeText.slice(number.length))
+            : routeText;
+        }
+
+        let trainType = clean(row.getAttribute('data-train-type'));
+        if (!trainType) {
+          const classTokens = (clean(wrap.className) + ' ' + clean(row.className)).split(' ');
+          trainType = knownTypes.find((type) => classTokens.indexOf(type) !== -1) || '';
+        }
+
+        const salesAttr = row.getAttribute('data-ticket_selling_allowed');
+        let ticketSalesAllowed = false;
+        if (salesAttr !== null && clean(salesAttr) !== '') {
+          ticketSalesAllowed = /^(true|1|yes|да)$/i.test(clean(salesAttr));
+        } else {
+          ticketSalesAllowed = !!row.querySelector('.js-sch-item-form, .btn-index, .sch-table__btn-wrap .btn');
+        }
+
+        const cell4 = row.querySelector('.sch-table__cell.cell-4')
+          || row.querySelector('.sch-table__tickets')
+          || row;
+        const nameByCarType = {};
+        let lastName = '';
+        const fares = [];
+        Array.from(cell4.querySelectorAll('.sch-table__t-item')).forEach((item) => {
+          let name = clean((item.querySelector('.sch-table__t-name') || {}).textContent);
+          const quant = item.querySelector('.sch-table__t-quant') || item.querySelector('[data-car-type]');
+          const carType = quant ? clean(quant.getAttribute('data-car-type')) : '';
+          if (name) {
+            lastName = name;
+            if (carType) nameByCarType[carType] = name;
+          } else if (carType && nameByCarType[carType]) {
+            // Пустое имя — продолжение тарифа той же категории вагона
+            // (например, дополнительные места того же класса).
+            name = nameByCarType[carType];
+          } else if (lastName) {
+            name = lastName;
+          } else {
+            name = 'Полный';
+          }
+
+          let quantText = '';
+          if (quant) {
+            const quantSpan = quant.querySelector('span');
+            quantText = clean(quantSpan ? quantSpan.textContent : '');
+            if (!quantText) quantText = clean(quant.textContent);
+          }
+          const seatsMatch = quantText.match(/\d+/);
+          const seatsKnown = !!seatsMatch;
+          const seats = seatsKnown ? parseInt(seatsMatch[0], 10) : null;
+          readFarePrices(item).forEach((priceInfo) => {
+            fares.push({
+              name: name,
+              price: priceInfo.price,
+              seats: seats,
+              seatsKnown: seatsKnown,
+              currency: priceInfo.currency
+            });
+          });
+        });
+
+        if (fares.length === 0) {
+          // Резерв для разметки без .sch-table__t-item: берём только узлы
+          // цены (.ticket-cost / [data-cost-byn]), а не произвольные цифры текста.
+          const tickets = cell4.querySelector('.sch-table__tickets') || cell4;
+          const priceEls = Array.from(tickets.querySelectorAll('[data-cost-byn]'));
+          const fallbackEls = priceEls.length
+            ? priceEls
+            : Array.from(tickets.querySelectorAll('.ticket-cost'));
+          fallbackEls.forEach((el) => {
+            const primary = el.hasAttribute('data-cost-byn')
+              ? parseNumber(el.getAttribute('data-cost-byn'))
+              : null;
+            const price = primary !== null ? primary : parseNumber(el.textContent);
+            if (price === null || !Number.isFinite(price) || price < 0) return;
+            const currencyEl = el.querySelector('.ticket-currency') || tickets.querySelector('.ticket-currency');
+            const currencyAttr = el.getAttribute('data-currency-byn');
+            fares.push({
+              name: clean((tickets.querySelector('.sch-table__t-name') || {}).textContent) || lastName || 'Полный',
+              price: price,
+              seats: null,
+              seatsKnown: false,
+              currency: normalizeCurrency(currencyAttr || (currencyEl ? currencyEl.textContent : ''))
+            });
+          });
+        }
+
+        const durationEl = row.querySelector('.train-duration-time') || row.querySelector('.sch-table__duration');
+        let durationMin = 0;
+        if (durationEl) {
+          const rawDuration = clean(durationEl.getAttribute('data-value'));
+          if (/^\d+(?:[.,]\d+)?$/.test(rawDuration)) {
+            const parsed = parseFloat(rawDuration.replace(',', '.'));
+            if (Number.isFinite(parsed) && parsed > 0) durationMin = Math.round(parsed);
+          }
+          if (!durationMin) durationMin = parseDurationMinutes(durationEl.textContent);
+        }
+
+        const daysEl = row.querySelector('.sch-table__descr');
+        let days = '';
+        if (daysEl) {
+          const daysSpan = daysEl.querySelector('span');
+          days = clean(daysSpan ? daysSpan.textContent : daysEl.textContent);
+          days = days.replace(/^(?:(?:дни|режим)\s+курсирования|days\s+of\s+operation)\s*:\s*/i, '').trim();
+        }
+
+        const fromEl = row.querySelector('.train-from-name')
+          || row.querySelector('.sch-table__col.departure .sch-table__station');
+        const toEl = row.querySelector('.train-to-name')
+          || row.querySelector('.sch-table__col.arrival .sch-table__station');
+
+        rows.push({
+          number: number,
+          trainType: trainType,
+          title: title,
+          dep: dep,
+          arr: arr,
+          from: clean(fromEl ? fromEl.textContent : ''),
+          to: clean(toEl ? toEl.textContent : ''),
+          durationMin: durationMin,
+          days: days,
+          fares: fares,
+          ticketSalesAllowed: ticketSalesAllowed
+        });
+      });
+
+      const bodyEl = document.body;
+      const bodyText = clean(bodyEl ? (bodyEl.innerText || bodyEl.textContent) : '');
       const title = document.title || '';
-      const notFound = rows.length === 0 && /маршрут не найден|По Вашим параметрам|не найдено|нет поездов/i.test(bodyText);
-      const looksLikeChallenge = rows.length === 0 && (/hg-security/i.test(document.documentElement.innerHTML || '') || /^Verification/i.test(title));
-      return JSON.stringify({ rows: rows, notFound: notFound, title: title, bodyText: bodyText.slice(0, 400), looksLikeChallenge: looksLikeChallenge });
+      const href = String(location.href || '');
+      const readyState = String(document.readyState || '');
+      const errorEls = Array.from(document.querySelectorAll(
+        '#workarea .error_title, #workarea .b-note__text, .b-note .error_title, .sch-table__empty, .sch-table__not-found, [data-empty-state]'
+      ));
+      const errorText = clean(errorEls.map((el) => el.textContent || '').join(' '));
+      const emptyPattern = /информация о расписании[^.]*недоступна|поездов не найдено|поезда не найдены|по вашему запросу ничего не найдено|маршрут не найден|по вашим параметрам|нет поездов|ничего не найдено|не курсируют/i;
+      const notFound = rows.length === 0 && (emptyPattern.test(errorText) || emptyPattern.test(bodyText));
+      const challengeSelector = !!document.querySelector(
+        'script[src*="hg-security"], [id*="hg-security"], [class*="hg-security"], form[action*="security"], #challenge-form'
+      );
+      const challengeText = /проверка браузера|checking your browser|verify you are human|ddos protection|доступ ограничен|access denied/i;
+      const html = document.documentElement ? document.documentElement.innerHTML : '';
+      const looksLikeChallenge = rows.length === 0 && (
+        challengeSelector
+        || /^verification/i.test(title)
+        || challengeText.test(title)
+        || challengeText.test(bodyText.slice(0, 800))
+        || /hg-security/i.test(html)
+      );
+      return JSON.stringify({
+        rows: rows,
+        notFound: notFound,
+        title: title,
+        bodyText: bodyText.slice(0, 400),
+        looksLikeChallenge: looksLikeChallenge,
+        href: href,
+        readyState: readyState
+      });
     })()
     """#
 }

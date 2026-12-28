@@ -12,12 +12,24 @@ struct RouteTabView: View {
     @State private var showFilters = false
     @State private var showSwitcher = false
     @State private var showSettings = false
-    @State private var showRevertConfirm = false
+    @State private var activeAlert: RouteAlert?
     @State private var detailOption: RouteOption?
     @State private var ticketOption: RouteOption?
     @State private var editorTarget: TripEditorTarget?
 
     private let pageSize = 40
+
+    private enum RouteAlert: Identifiable {
+        case revertTicket(tripID: UUID, amount: Double)
+        case cancelRoute(tripID: UUID, ticketPurchased: Bool, amount: Double)
+
+        var id: String {
+            switch self {
+            case .revertTicket(let tripID, _): return "revert-\(tripID.uuidString)"
+            case .cancelRoute(let tripID, _, _): return "cancel-\(tripID.uuidString)"
+            }
+        }
+    }
 
     var body: some View {
         Group {
@@ -337,6 +349,7 @@ struct RouteTabView: View {
 
     private func activeRouteCard(trip: Trip, route: RouteOption) -> some View {
         let canRevert = trip.ticketPurchased && trip.phase == .preparation && Date() < route.outboundDeparture
+        let canCancel = !trip.isCompleted && (trip.isEditablePlanning || canRevert)
         return CardShell(padding: 16, tint: trip.ticketPurchased ? Theme.positive.opacity(0.55) : Theme.accent.opacity(0.5)) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .top, spacing: 8) {
@@ -398,7 +411,7 @@ struct RouteTabView: View {
                         .secondaryAction()
                         if canRevert {
                             Button(role: .destructive) {
-                                showRevertConfirm = true
+                                activeAlert = .revertTicket(tripID: trip.id, amount: trip.ticketAmount)
                             } label: {
                                 Label("Отменить покупку", systemImage: "arrow.uturn.backward")
                                     .frame(maxWidth: .infinity)
@@ -406,6 +419,10 @@ struct RouteTabView: View {
                             .secondaryAction()
                             .accessibilityIdentifier("route.active.revert")
                         }
+                    }
+
+                    if canCancel {
+                        cancelRouteButton(trip: trip)
                     }
                 } else {
                     Button {
@@ -424,18 +441,54 @@ struct RouteTabView: View {
                             .frame(maxWidth: .infinity)
                     }
                     .secondaryAction()
+
+                    if canCancel {
+                        cancelRouteButton(trip: trip)
+                    }
                 }
             }
         }
         .accessibilityIdentifier("route.active.card")
-        .alert("Отменить подтверждение билетов?", isPresented: $showRevertConfirm) {
-            Button("Отмена", role: .cancel) {}
-            Button("Отменить покупку", role: .destructive) {
-                _ = appState.revertTicketPurchase(tripID: trip.id)
+        .alert(item: $activeAlert) { alert in
+            switch alert {
+            case .revertTicket(let tripID, let amount):
+                return Alert(
+                    title: Text("Отменить подтверждение билетов?"),
+                    message: Text("Расход на билеты \(Money.format(amount)) будет удалён из бюджета, напоминания и Live Activity отключатся. Сам маршрут останется выбранным."),
+                    primaryButton: .destructive(Text("Отменить покупку")) {
+                        _ = appState.revertTicketPurchase(tripID: tripID)
+                    },
+                    secondaryButton: .cancel(Text("Отмена"))
+                )
+            case .cancelRoute(let tripID, let ticketPurchased, let amount):
+                return Alert(
+                    title: Text(ticketPurchased ? "Отменить маршрут и покупку билетов?" : "Отменить выбранный маршрут?"),
+                    message: Text(ticketPurchased
+                        ? "Маршрут будет снят, расход на билеты \(Money.format(amount)) удалится из бюджета, напоминания и Live Activity отключатся. Поездка вернётся к этапу планирования."
+                        : "Маршрут будет снят с поездки, а этап вернётся к планированию. Параметры поездки и расписание останутся на месте."),
+                    primaryButton: .destructive(Text("Отменить маршрут")) {
+                        _ = appState.cancelSelectedRoute(tripID: tripID)
+                    },
+                    secondaryButton: .cancel(Text("Оставить"))
+                )
             }
-        } message: {
-            Text("Расход на билеты \(Money.format(trip.ticketAmount)) будет удалён из бюджета, напоминания и Live Activity отключатся. Сам маршрут останется выбранным.")
         }
+    }
+
+    private func cancelRouteButton(trip: Trip) -> some View {
+        Button(role: .destructive) {
+            Haptics.selection(enabled: appState.settings.hapticsEnabled)
+            activeAlert = .cancelRoute(
+                tripID: trip.id,
+                ticketPurchased: trip.ticketPurchased,
+                amount: trip.ticketAmount
+            )
+        } label: {
+            Label("Отменить маршрут", systemImage: "xmark.circle")
+                .frame(maxWidth: .infinity)
+        }
+        .secondaryAction()
+        .accessibilityIdentifier("route.active.cancelRoute")
     }
 
     private func directionLine(title: String, tint: Color, segments: [TrainSegment]) -> some View {

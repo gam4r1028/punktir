@@ -269,12 +269,16 @@ final class AppState: ObservableObject {
         guard !isRestoring else { return }
         persist()
 
+        let batteryChanged = oldValue.batterySaverEnabled != settings.batterySaverEnabled
         let gpsChanged = oldValue.gpsEnabled != settings.gpsEnabled
             || oldValue.backgroundTrackingEnabled != settings.backgroundTrackingEnabled
             || oldValue.lowPowerGPS != settings.lowPowerGPS
             || oldValue.gpsUpdateFrequency != settings.gpsUpdateFrequency
             || oldValue.gpsAccuracy != settings.gpsAccuracy
-        if oldValue.backgroundTrackingEnabled != settings.backgroundTrackingEnabled, settings.backgroundTrackingEnabled {
+            || batteryChanged
+        if oldValue.backgroundTrackingEnabled != settings.backgroundTrackingEnabled,
+           settings.backgroundTrackingEnabled,
+           !settings.batterySaverEnabled {
             gps.requestAlwaysAuthorization()
         }
         if gpsChanged { configureGPS() }
@@ -292,8 +296,12 @@ final class AppState: ObservableObject {
 
         if oldValue.onlineRefreshEnabled != settings.onlineRefreshEnabled
             || oldValue.cacheOnly != settings.cacheOnly
-            || oldValue.refreshIntervalMinutes != settings.refreshIntervalMinutes {
+            || oldValue.refreshIntervalMinutes != settings.refreshIntervalMinutes
+            || batteryChanged {
             restartAutoRefreshTimer()
+        }
+        if batteryChanged {
+            startPhaseWatcher()
         }
     }
 
@@ -312,7 +320,7 @@ final class AppState: ObservableObject {
         case .notDetermined:
             gps.requestWhenInUseAuthorization()
         case .authorizedWhenInUse:
-            if settings.backgroundTrackingEnabled {
+            if settings.backgroundTrackingEnabled, !settings.batterySaverEnabled {
                 gps.requestAlwaysAuthorization()
             }
         default:
@@ -657,6 +665,53 @@ final class AppState: ObservableObject {
         return true
     }
 
+    /// Полная отмена выбранного маршрута. Если билеты уже подтверждены до
+    /// отправления, вместе с маршрутом безопасно отменяется и подтверждение:
+    /// расход на билеты удаляется, напоминания и Live Activity отключаются.
+    @discardableResult
+    func cancelSelectedRoute(tripID: UUID, now: Date = Date()) -> Bool {
+        guard let index = trips.firstIndex(where: { $0.id == tripID }) else { return false }
+        var trip = trips[index]
+        guard let route = trip.selectedRoute else { return false }
+        guard !trip.isCompleted else {
+            showToast("Завершённую поездку нельзя изменить.", icon: "lock.fill")
+            return false
+        }
+        let hadTickets = trip.ticketPurchased
+        if hadTickets {
+            guard trip.phase == .preparation, now < route.outboundDeparture else {
+                showToast("Маршрут нельзя отменить после отправления.", icon: "exclamationmark.triangle.fill")
+                return false
+            }
+            trip.ticketPurchased = false
+            trip.ticketsPurchasedAt = nil
+            trip.ticketPriceOverride = nil
+            trip.expenses.removeAll { $0.source == .ticket }
+        } else {
+            guard trip.isEditablePlanning else {
+                showToast("Маршрут нельзя отменить после отправления.", icon: "exclamationmark.triangle.fill")
+                return false
+            }
+        }
+        trip.selectedRoute = nil
+        trip.phase = .planning
+        trip.phaseChangedAt = now
+        trip.manual = ManualTripProgress()
+        trip.updatedAt = now
+        trips[index] = trip
+        persist()
+        configureGPS()
+        Task {
+            await scheduleNotifications(requestPermission: false)
+            await syncLiveActivity()
+        }
+        showToast(
+            hadTickets ? "Маршрут и покупка билетов отменены" : "Маршрут отменён. Можно выбрать другой.",
+            icon: "xmark.circle.fill"
+        )
+        return true
+    }
+
     func canChangeRoute(_ trip: Trip, now: Date = Date()) -> Bool {
         guard trip.ticketPurchased, trip.phase == .preparation, let route = trip.selectedRoute else { return false }
         return now < route.outboundDeparture
@@ -788,11 +843,13 @@ final class AppState: ObservableObject {
         phaseWatcherTask?.cancel()
         phaseWatcherTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 15_000_000_000)
+                let interval = self?.settings.effectivePhaseWatcherInterval ?? 15
+                let nanos = UInt64(max(1, interval) * 1_000_000_000)
+                try? await Task.sleep(nanoseconds: nanos)
                 guard !Task.isCancelled, let self else { break }
                 self.reconcilePhases()
                 if let last = self.lastLiveActivitySyncAt,
-                   Date().timeIntervalSince(last) > 10 * 60,
+                   Date().timeIntervalSince(last) > self.settings.effectiveLiveActivityResyncInterval,
                    self.liveActivityStatus == .active {
                     await self.syncLiveActivity()
                 }
@@ -936,7 +993,7 @@ final class AppState: ObservableObject {
         autoRefreshTask?.cancel()
         autoRefreshTask = nil
         guard settings.onlineRefreshEnabled, !settings.cacheOnly else { return }
-        let minutes = max(5, settings.refreshIntervalMinutes)
+        let minutes = settings.effectiveRefreshIntervalMinutes
         autoRefreshTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: UInt64(minutes) * 60 * 1_000_000_000)

@@ -1,4 +1,4 @@
-ls -la# macOS / Xcode
+# macOS / Xcode
 .DS_Store
 build/
 DerivedData/

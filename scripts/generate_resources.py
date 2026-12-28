@@ -75,9 +75,23 @@ def normalize_fares(raw_fares: list) -> list:
         seats = int(max(0, raw.get("seats"))) if seats_known and raw.get("seats") is not None else None
         if not name:
             name = "Полный" if not seats_known else "Место"
+        rounded_price = round(float(price), 2)
+        merged = next(
+            (
+                existing for existing in fares
+                if existing["name"].casefold() == name.casefold()
+                and abs(existing["price"] - rounded_price) < 0.005
+            ),
+            None,
+        )
+        if merged is not None:
+            merged["seatsKnown"] = merged["seatsKnown"] or seats_known
+            if merged["seatsKnown"]:
+                merged["seats"] = (merged["seats"] or 0) + (seats or 0)
+            continue
         fares.append({
             "name": name,
-            "price": round(float(price), 2),
+            "price": rounded_price,
             "seats": seats,
             "seatsKnown": seats_known,
             "currency": raw.get("currency") or "BYN",

@@ -60,8 +60,8 @@ enum PlaceCategory: String, Codable, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    /// Поисковый запрос для MapKit. Локация и название берутся из реального ответа MapKit.
-    var searchQuery: String {
+    /// Базовый поисковый запрос для MapKit без привязки к городу.
+    var baseSearchQuery: String {
         switch self {
         case .mall: return "торговый центр"
         case .shop: return "магазин"
@@ -70,11 +70,22 @@ enum PlaceCategory: String, Codable, CaseIterable, Identifiable, Hashable {
         case .restaurant: return "ресторан"
         case .snack: return "фастфуд"
         case .park: return "парк"
-        case .sight: return "достопримечательность"
+        case .sight: return "достопримечательности"
         case .station: return "железнодорожный вокзал"
         case .stop: return "остановка общественного транспорта"
         }
     }
+
+    /// Поисковый запрос для MapKit с названием города: так MapKit ищет места
+    /// именно рядом с вокзалом города назначения, а не по всей области.
+    func searchQuery(city: String?) -> String {
+        let trimmedCity = (city ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedCity.isEmpty else { return baseSearchQuery }
+        return "\(baseSearchQuery) \(trimmedCity)"
+    }
+
+    /// Совместимость: запрос без города.
+    var searchQuery: String { baseSearchQuery }
 
     /// Категории, доступные в городском режиме (вокзал и остановки — отдельно).
     static let cityFilters: [PlaceCategory] = [.mall, .shop, .gifts, .cafe, .restaurant, .snack, .park, .sight, .station, .stop]

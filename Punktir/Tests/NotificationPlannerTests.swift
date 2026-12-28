@@ -23,6 +23,8 @@ final class NotificationPlannerTests: XCTestCase {
              "До поезда №642 из Светлогорск остался час. Проверьте сборы и дорогу до станции."),
             (.departureSoon, TestTime.minsk("2026-12-29", 6, 15), "Скоро отправление",
              "Поезд №642 Светлогорск → Жлобин отправляется в 06:45."),
+            (.stationBoarding, TestTime.minsk("2026-12-29", 6, 25), "Пора на вокзал",
+             "До поезда №642 из Светлогорск осталось 20 минут. Выходите к вокзалу и на платформу."),
             (.transferArrival, TestTime.minsk("2026-12-29", 7, 25), "Пересадка в Жлобин",
              "Поезд №642 прибывает в 07:30. Следующий поезд №604 — в 08:10."),
             (.nextTrainSoon, TestTime.minsk("2026-12-29", 7, 55), "Следующий поезд через 15 минут",
@@ -45,7 +47,7 @@ final class NotificationPlannerTests: XCTestCase {
              "Поезд №641 прибывает в Светлогорск в 23:15. Поездка завершена.")
         ]
 
-        XCTAssertEqual(plan.count, expected.count, "Всего 13 напоминаний при настройках по умолчанию")
+        XCTAssertEqual(plan.count, expected.count, "Всего 14 напоминаний при настройках по умолчанию")
         guard plan.count == expected.count else { return }
         for index in expected.indices {
             let item = plan[index]
@@ -66,8 +68,8 @@ final class NotificationPlannerTests: XCTestCase {
         XCTAssertTrue(plan[0].identifier.hasPrefix(NotificationService.identifierPrefix))
 
         let reminderID = "punktir.trip.returnReminder-90-\(Int(TestTime.minsk("2026-12-30", 17, 10).timeIntervalSince1970))"
-        XCTAssertEqual(plan[6].identifier, reminderID)
-        XCTAssertEqual(plan[10].identifier, "punktir.trip.transferArrival-back-\(Int(TestTime.minsk("2026-12-30", 21, 50).timeIntervalSince1970))")
+        XCTAssertEqual(plan[7].identifier, reminderID)
+        XCTAssertEqual(plan[11].identifier, "punktir.trip.transferArrival-back-\(Int(TestTime.minsk("2026-12-30", 21, 50).timeIntervalSince1970))")
     }
 
     func testOnlyFutureNotificationsWithinThirtyDaysAreReturned() {
@@ -80,7 +82,7 @@ final class NotificationPlannerTests: XCTestCase {
             preferences: preferences,
             now: TestTime.minsk("2026-12-29", 8, 0)
         )
-        XCTAssertEqual(atMorning.count, 8, "Пять утренних напоминаний уже в прошлом")
+        XCTAssertEqual(atMorning.count, 8, "Шесть утренних напоминаний уже в прошлом")
         XCTAssertEqual(atMorning.first?.kind, .stationArrival)
         XCTAssertEqual(atMorning.first?.date, TestTime.minsk("2026-12-29", 11, 10))
         XCTAssertEqual(atMorning.last?.kind, .stationArrival)
@@ -176,10 +178,10 @@ final class NotificationPlannerTests: XCTestCase {
             now: defaultNow
         )
 
-        XCTAssertEqual(plan.count, 9)
+        XCTAssertEqual(plan.count, 10)
         XCTAssertFalse(plan.contains { $0.kind == .transferArrival || $0.kind == .nextTrainSoon })
         XCTAssertEqual(plan.map(\.kind), [
-            .checkTicket, .timeToLeave, .departureSoon, .stationArrival,
+            .checkTicket, .timeToLeave, .departureSoon, .stationBoarding, .stationArrival,
             .returnReminder, .returnReminder, .returnSoon, .returnReminder,
             .stationArrival
         ])
@@ -187,6 +189,7 @@ final class NotificationPlannerTests: XCTestCase {
             TestTime.minsk("2026-12-29", 4, 45),
             TestTime.minsk("2026-12-29", 5, 45),
             TestTime.minsk("2026-12-29", 6, 15),
+            TestTime.minsk("2026-12-29", 6, 25),
             TestTime.minsk("2026-12-29", 7, 50),
             TestTime.minsk("2026-12-30", 17, 10),
             TestTime.minsk("2026-12-30", 17, 55),
@@ -196,10 +199,13 @@ final class NotificationPlannerTests: XCTestCase {
         ])
         // Для прямого маршрута в тексте отправления указан конечный город, а не пересадка.
         XCTAssertEqual(plan[2].body, "Поезд №642 Светлогорск → Гомель отправляется в 06:45.")
-        XCTAssertEqual(plan[3].title, "Прибытие в Гомель")
-        XCTAssertEqual(plan[3].body, "Поезд №642 прибывает в 07:50. Хорошей поездки!")
-        XCTAssertEqual(plan[8].title, "Вы вернулись домой")
-        XCTAssertEqual(plan[8].body, "Поезд №603 прибывает в Светлогорск в 22:00. Поездка завершена.")
+        XCTAssertEqual(plan[3].kind, .stationBoarding)
+        XCTAssertEqual(plan[3].title, "Пора на вокзал")
+        XCTAssertEqual(plan[3].body, "До поезда №642 из Светлогорск осталось 20 минут. Выходите к вокзалу и на платформу.")
+        XCTAssertEqual(plan[4].title, "Прибытие в Гомель")
+        XCTAssertEqual(plan[4].body, "Поезд №642 прибывает в 07:50. Хорошей поездки!")
+        XCTAssertEqual(plan[9].title, "Вы вернулись домой")
+        XCTAssertEqual(plan[9].body, "Поезд №603 прибывает в Светлогорск в 22:00. Поездка завершена.")
     }
 
     func testPlanIsEmptyWithoutRouteOrLegs() {

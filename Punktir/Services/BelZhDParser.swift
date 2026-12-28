@@ -66,13 +66,47 @@ struct RawParsedPage: Codable, Hashable {
 /// Чистое преобразование JSON, извлечённого из DOM официальной страницы, в модели
 /// приложения. Не зависит от WebKit и покрывается unit-тестами.
 enum BelZhDParser {
+    static func normalizedText(_ raw: String?) -> String {
+        guard let raw else { return "" }
+        return raw
+            .replacingOccurrences(of: "\u{00A0}", with: " ")
+            .replacingOccurrences(of: "\u{202F}", with: " ")
+            .replacingOccurrences(of: "\u{2009}", with: " ")
+            .split(whereSeparator: { $0.isWhitespace })
+            .joined(separator: " ")
+    }
+
+    static func normalizeTrainNumber(_ raw: String?) -> String {
+        normalizedText(raw).replacingOccurrences(of: " ", with: "").uppercased()
+    }
+
+    static func normalizeCurrency(_ raw: String?) -> String {
+        let value = normalizedText(raw).uppercased()
+        if value.isEmpty { return "BYN" }
+        if value.contains("BYN") { return "BYN" }
+        let letters = value.filter { $0.isLetter }
+        if letters.count >= 3 { return String(letters.prefix(3)) }
+        return value
+    }
+
+    static func normalizeDaysDescription(_ raw: String?) -> String {
+        var value = normalizedText(raw)
+        let pattern = #"^(?:(?:дни|режим)\s+курсирования|days\s+of\s+operation)\s*:\s*"#
+        if let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) {
+            let range = NSRange(value.startIndex..., in: value)
+            value = regex.stringByReplacingMatches(in: value, range: range, withTemplate: "")
+        }
+        return normalizedText(value)
+    }
+
     static func parseTimeMinutes(_ raw: String) -> Int? {
+        let normalized = normalizedText(raw)
         let pattern = #"(?<!\d)(\d{1,2}):(\d{2})(?!\d)"#
         guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(in: raw, range: NSRange(raw.startIndex..., in: raw)),
-              let hourRange = Range(match.range(at: 1), in: raw),
-              let minuteRange = Range(match.range(at: 2), in: raw),
-              let hour = Int(raw[hourRange]), let minute = Int(raw[minuteRange]),
+              let match = regex.firstMatch(in: normalized, range: NSRange(normalized.startIndex..., in: normalized)),
+              let hourRange = Range(match.range(at: 1), in: normalized),
+              let minuteRange = Range(match.range(at: 2), in: normalized),
+              let hour = Int(normalized[hourRange]), let minute = Int(normalized[minuteRange]),
               (0..<24).contains(hour), (0..<60).contains(minute) else { return nil }
         return hour * 60 + minute
     }
@@ -115,37 +149,62 @@ enum BelZhDParser {
             var fares: [FareOption] = []
             var lastClassName = ""
             for raw in row.fares {
-                let trimmedName = (raw.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let trimmedName = normalizedText(raw.name)
                 if !trimmedName.isEmpty { lastClassName = trimmedName }
-                guard let price = raw.price, price >= 0 else { continue }
+                guard let price = raw.price, price.isFinite, price >= 0 else { continue }
+                let name = trimmedName.isEmpty ? (lastClassName.isEmpty ? "Полный" : lastClassName) : trimmedName
                 let known = raw.seatsKnown ?? false
-                let seats = known ? max(0, raw.seats ?? 0) : nil
-                fares.append(FareOption(
-                    name: trimmedName.isEmpty ? (lastClassName.isEmpty ? "Полный" : lastClassName) : trimmedName,
-                    price: price,
-                    seats: seats,
-                    seatsKnown: known,
-                    currency: (raw.currency?.isEmpty == false ? raw.currency! : "BYN")
-                ))
+                let seats: Int? = known ? max(0, raw.seats ?? 0) : nil
+                let currency = normalizeCurrency(raw.currency)
+
+                // Один и тот же класс с той же ценой сайт отдаёт несколькими
+                // строками (например, основная и дополнительная группа мест).
+                // Складываем подтверждённые места, а не показываем дубли тарифа.
+                if let index = fares.firstIndex(where: {
+                    $0.name.caseInsensitiveCompare(name) == .orderedSame
+                        && $0.currency.caseInsensitiveCompare(currency) == .orderedSame
+                        && abs(($0.price ?? -1) - price) < 0.005
+                }) {
+                    let existing = fares[index]
+                    let combinedKnown = existing.seatsKnown || known
+                    let combinedSeats: Int? = combinedKnown
+                        ? (existing.seats ?? 0) + (seats ?? 0)
+                        : nil
+                    fares[index] = FareOption(
+                        name: existing.name,
+                        price: existing.price,
+                        seats: combinedSeats,
+                        seatsKnown: combinedKnown,
+                        currency: existing.currency
+                    )
+                } else {
+                    fares.append(FareOption(
+                        name: name,
+                        price: price,
+                        seats: seats,
+                        seatsKnown: known,
+                        currency: currency
+                    ))
+                }
             }
 
-            let number = row.number.trimmingCharacters(in: .whitespacesAndNewlines)
+            let number = normalizeTrainNumber(row.number)
             guard !number.isEmpty else { continue }
             let safeID = "\(request.dayKey)-\(number)-\(request.fromStationID)-\(request.toStationID)"
                 .replacingOccurrences(of: " ", with: "_")
             result.append(TrainSegment(
                 id: safeID,
                 trainNumber: number,
-                title: row.title.trimmingCharacters(in: .whitespacesAndNewlines),
+                title: normalizedText(row.title),
                 fromStationID: request.fromStationID,
                 toStationID: request.toStationID,
-                trainType: TrainType.from(siteCode: row.trainType),
+                trainType: TrainType.from(siteCode: normalizedText(row.trainType)),
                 departure: departure,
                 arrival: arrival,
                 durationMinutes: durationMinutes,
                 fares: fares,
                 ticketSalesAllowed: row.ticketSalesAllowed && !fares.isEmpty,
-                daysDescription: row.days.trimmingCharacters(in: .whitespacesAndNewlines),
+                daysDescription: normalizeDaysDescription(row.days),
                 dataStatus: status,
                 dataMethod: method,
                 fetchedAt: fetchedAt,

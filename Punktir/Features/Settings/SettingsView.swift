@@ -48,6 +48,7 @@ struct SettingsView: View {
                     }
 
                     AppearanceSettingsSection()
+                    BatterySettingsSection()
                     TripDefaultsSettingsSection()
                     GPSSettingsSection()
                     LiveActivitySettingsSection()
@@ -513,6 +514,69 @@ struct TripDefaultsSettingsSection: View {
     }
 }
 
+// MARK: - Battery
+
+/// Глобальный режим экономии заряда: влияет на GPS, фоновые задачи,
+/// обновление Live Activity, автообновление расписания и частоту таймеров.
+struct BatterySettingsSection: View {
+    @EnvironmentObject private var appState: AppState
+
+    var body: some View {
+        CardShell(padding: 16) {
+            VStack(alignment: .leading, spacing: 14) {
+                SectionHeader(
+                    title: "Энергосбережение",
+                    subtitle: "Меньше расход заряда в поездке и в фоне",
+                    icon: "battery.75percent"
+                )
+
+                ToggleRow(
+                    title: "Экономить заряд",
+                    subtitle: "Реже обновлять GPS, проверять сигнал и пересчитывать интерфейс, приостановить фоновое отслеживание, реже обновлять Live Activity и расписание.",
+                    icon: "battery.50percent",
+                    isOn: settingsBinding(\.batterySaverEnabled, in: appState)
+                )
+                .accessibilityIdentifier("settings.batterySaver")
+
+                if appState.settings.batterySaverEnabled {
+                    VStack(spacing: 8) {
+                        DetailRow(
+                            title: "Обновление GPS",
+                            value: "фильтр \(Int(appState.settings.effectiveDistanceFilter)) м",
+                            icon: "location.fill"
+                        )
+                        DetailRow(
+                            title: "Проверка этапа",
+                            value: "каждые \(Int(appState.settings.effectivePhaseWatcherInterval)) с",
+                            icon: "clock.fill"
+                        )
+                        DetailRow(
+                            title: "Пересчёт Live Activity",
+                            value: "каждые \(Int(appState.settings.effectiveLiveActivityResyncInterval / 60)) мин",
+                            icon: "rectangle.topthird.inset.filled"
+                        )
+                        DetailRow(
+                            title: "Автообновление расписания",
+                            value: "каждые \(appState.settings.effectiveRefreshIntervalMinutes) мин",
+                            icon: "arrow.clockwise"
+                        )
+                    }
+                    NoticeBanner(
+                        text: "Фоновое отслеживание приостановлено. Напоминания и Live Activity продолжают работать; источник данных показывается честно, а при отсутствии свежих обновлений — «устарело».",
+                        icon: "info.circle.fill",
+                        tint: Theme.textSecondary
+                    )
+                }
+
+                Text("Режим экономии не отключает напоминания и Live Activity и не подменяет данные: он только снижает частоту обновлений и расход GPS. Локальный переключатель «Экономить заряд» в разделе геолокации продолжает действовать отдельно для GPS.")
+                    .font(.caption)
+                    .foregroundStyle(Theme.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}
+
 // MARK: - GPS
 
 struct GPSSettingsSection: View {
@@ -575,7 +639,9 @@ struct GPSSettingsSection: View {
                     }
                 }
 
-                if authorizationStatus == .authorizedWhenInUse, appState.settings.backgroundTrackingEnabled {
+                if authorizationStatus == .authorizedWhenInUse,
+                   appState.settings.backgroundTrackingEnabled,
+                   !appState.settings.batterySaverEnabled {
                     Button {
                         appState.requestBackgroundLocationPermission()
                     } label: {
@@ -606,16 +672,18 @@ struct GPSSettingsSection: View {
 
                 ToggleRow(
                     title: "Фоновое отслеживание",
-                    subtitle: "Обновлять позицию при свёрнутом приложении. Требует разрешения «Всегда»; iOS может ограничивать фоновые обновления.",
+                    subtitle: appState.settings.batterySaverEnabled
+                        ? "Приостановлено глобальным режимом экономии заряда."
+                        : "Обновлять позицию при свёрнутом приложении. Требует разрешения «Всегда»; iOS может ограничивать фоновые обновления.",
                     icon: "moon.fill",
                     isOn: settingsBinding(\.backgroundTrackingEnabled, in: appState)
                 )
-                .disabled(!appState.settings.gpsEnabled)
+                .disabled(!appState.settings.gpsEnabled || appState.settings.batterySaverEnabled)
                 .accessibilityIdentifier("settings.backgroundTracking")
 
                 ToggleRow(
-                    title: "Экономить заряд",
-                    subtitle: "Реже запрашивать позицию и увеличить фильтр расстояния.",
+                    title: "Экономить заряд (GPS)",
+                    subtitle: "Локально для геолокации: реже запросы и больше фильтр расстояния. Глобальный режим экономии усиливает ограничения для всего приложения.",
                     icon: "battery.50percent",
                     isOn: settingsBinding(\.lowPowerGPS, in: appState)
                 )
@@ -644,7 +712,7 @@ struct GPSSettingsSection: View {
                     .accessibilityIdentifier("settings.gpsAccuracy")
                 }
 
-                Text("GPS включается только во время сопровождения поездки после подтверждения билетов, если геолокация разрешена. При потере сигнала или отсутствии разрешения приложение честно показывает это и не подставляет координаты.")
+                Text("GPS включается только во время сопровождения поездки после подтверждения билетов, если геолокация разрешена. При потере сигнала или отсутствии разрешения приложение честно показывает это и не подставляет координаты. Глобальный режим экономии заряда дополнительно ограничивает точность до ±10 м, увеличивает фильтр расстояния и отключает фоновые обновления.")
                     .font(.caption)
                     .foregroundStyle(Theme.textTertiary)
                     .fixedSize(horizontal: false, vertical: true)

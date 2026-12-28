@@ -575,4 +575,181 @@ final class TripActivityContentBuilderTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - Минималистичные стили Live Activity
+
+    func testPreparationStyleTransitionsFromGrayToSoonToStationWarning() {
+        let trip = makeTrip(route: makeDirectRoute(), ticketPurchased: true, phase: .preparation)
+        let departure = TestTime.minsk("2026-12-29", 6, 45)
+
+        let early = makeContent(trip: trip, now: TestTime.minsk("2026-12-28", 12, 0))
+        XCTAssertEqual(early.style, .preparation)
+        XCTAssertEqual(early.tone, .neutral)
+        XCTAssertEqual(early.headline, "Подготовка")
+        XCTAssertEqual(early.detailLine, "Поезд №642 · Светлогорск → Гомель")
+        XCTAssertEqual(early.timerDate, departure)
+        XCTAssertFalse(early.isStationWarning)
+        XCTAssertTrue(early.lineStartName.isEmpty)
+        XCTAssertTrue(early.lineEndName.isEmpty)
+
+        let soon = makeContent(trip: trip, now: TestTime.minsk("2026-12-29", 6, 0))
+        XCTAssertEqual(soon.style, .departureSoon)
+        XCTAssertEqual(soon.tone, .accent)
+        XCTAssertEqual(soon.headline, "До отправления поезда осталось")
+        XCTAssertEqual(soon.timerDate, departure)
+        XCTAssertFalse(soon.isStationWarning)
+
+        let warning = makeContent(trip: trip, now: TestTime.minsk("2026-12-29", 6, 30))
+        XCTAssertEqual(warning.style, .stationWarning)
+        XCTAssertEqual(warning.tone, .warning)
+        XCTAssertEqual(warning.headline, "Пора на вокзал")
+        XCTAssertEqual(warning.detailLine, "Поезд №642 · Светлогорск → Гомель")
+        XCTAssertEqual(warning.timerDate, departure)
+        XCTAssertTrue(warning.isStationWarning)
+    }
+
+    func testTransitStyleShowsLineProgressAndArrivalTime() {
+        let trip = makeTrip(route: makeDirectRoute(), ticketPurchased: true, phase: .outbound)
+        let state = makeContent(trip: trip, now: TestTime.minsk("2026-12-29", 7, 0))
+
+        XCTAssertEqual(state.style, .transit)
+        XCTAssertEqual(state.tone, .accent)
+        XCTAssertEqual(state.headline, "В пути")
+        XCTAssertEqual(state.detailLine, "Поезд №642")
+        XCTAssertEqual(state.timerDate, TestTime.minsk("2026-12-29", 7, 50))
+        XCTAssertEqual(state.lineStartName, "Светлогорск")
+        XCTAssertEqual(state.lineEndName, "Гомель")
+        XCTAssertEqual(state.lineStartDate, TestTime.minsk("2026-12-29", 6, 45))
+        XCTAssertEqual(state.lineEndDate, TestTime.minsk("2026-12-29", 7, 50))
+        XCTAssertEqual(state.lineProgress, 15.0 / 65.0, accuracy: 1e-9)
+        XCTAssertFalse(state.isStationWarning)
+
+        let returnTrip = makeTrip(route: makeDirectRoute(), ticketPurchased: true, phase: .returnTrip)
+        let homeward = makeContent(trip: returnTrip, now: TestTime.minsk("2026-12-30", 19, 0))
+        XCTAssertEqual(homeward.style, .transit)
+        XCTAssertEqual(homeward.tone, .accent)
+        XCTAssertEqual(homeward.headline, "В пути домой")
+        XCTAssertEqual(homeward.detailLine, "Поезд №603")
+        XCTAssertEqual(homeward.timerDate, TestTime.minsk("2026-12-30", 22, 0))
+        XCTAssertEqual(homeward.lineStartName, "Гомель")
+        XCTAssertEqual(homeward.lineEndName, "Светлогорск")
+        XCTAssertEqual(homeward.lineProgress, 20.0 / 200.0, accuracy: 1e-9)
+        XCTAssertEqual(homeward.lineProgress, 0.1, accuracy: 1e-9)
+    }
+
+    func testTransitBeforeDepartureWithinTwentyMinutesShowsStationWarning() {
+        let trip = makeTrip(route: makeDirectRoute(), ticketPurchased: true, phase: .outbound)
+        let state = makeContent(trip: trip, now: TestTime.minsk("2026-12-29", 6, 30))
+
+        XCTAssertEqual(state.style, .stationWarning)
+        XCTAssertEqual(state.tone, .warning)
+        XCTAssertEqual(state.headline, "Пора на вокзал")
+        XCTAssertEqual(state.timerDate, TestTime.minsk("2026-12-29", 6, 45))
+        XCTAssertTrue(state.isStationWarning)
+        XCTAssertTrue(state.lineStartName.isEmpty)
+    }
+
+    func testTransferStyleUsesVioletAndEscalatesToWarningNearDeparture() {
+        let trip = makeTrip(route: makeTransferRoute(), ticketPurchased: true, phase: .transfer)
+        let nextDeparture = TestTime.minsk("2026-12-29", 8, 10)
+
+        let calm = makeContent(trip: trip, now: TestTime.minsk("2026-12-29", 7, 0))
+        XCTAssertEqual(calm.style, .transfer)
+        XCTAssertEqual(calm.tone, .violet)
+        XCTAssertEqual(calm.headline, "Пересадка")
+        XCTAssertEqual(calm.detailLine, "Поезд №604 · Жлобин → Гомель")
+        XCTAssertEqual(calm.timerDate, nextDeparture)
+        XCTAssertFalse(calm.isStationWarning)
+
+        let warning = makeContent(trip: trip, now: TestTime.minsk("2026-12-29", 8, 0))
+        XCTAssertEqual(warning.style, .transfer)
+        XCTAssertEqual(warning.tone, .warning)
+        XCTAssertEqual(warning.headline, "Пересадка")
+        XCTAssertEqual(warning.timerDate, nextDeparture)
+        XCTAssertTrue(warning.isStationWarning)
+
+        let returnTrip = makeTrip(route: makeTransferRoute(), ticketPurchased: true, phase: .returnTransfer)
+        let returnWarning = makeContent(trip: returnTrip, now: TestTime.minsk("2026-12-30", 22, 15))
+        XCTAssertEqual(returnWarning.style, .transfer)
+        XCTAssertEqual(returnWarning.tone, .warning)
+        XCTAssertEqual(returnWarning.headline, "Пересадка")
+        XCTAssertEqual(returnWarning.detailLine, "Поезд №641 · Жлобин → Светлогорск")
+        XCTAssertEqual(returnWarning.timerDate, TestTime.minsk("2026-12-30", 22, 25))
+        XCTAssertTrue(returnWarning.isStationWarning)
+    }
+
+    func testCityAndArrivalStylesAndReturnPreparationTransitions() {
+        let direct = makeTrip(route: makeDirectRoute(), ticketPurchased: true, phase: .arrival)
+        let arrival = makeContent(trip: direct, now: TestTime.minsk("2026-12-29", 7, 55))
+        XCTAssertEqual(arrival.style, .city)
+        XCTAssertEqual(arrival.tone, .positive)
+        XCTAssertEqual(arrival.headline, "Прибытие")
+        XCTAssertEqual(arrival.detailLine, "Обратный поезд №603 в 18:40 из Гомель")
+        XCTAssertEqual(arrival.timerDate, TestTime.minsk("2026-12-29", 8, 0))
+
+        let city = makeContent(
+            trip: makeTrip(route: makeDirectRoute(), ticketPurchased: true, phase: .inCity),
+            now: TestTime.minsk("2026-12-29", 12, 0)
+        )
+        XCTAssertEqual(city.style, .city)
+        XCTAssertEqual(city.tone, .positive)
+        XCTAssertEqual(city.headline, "В городе")
+        XCTAssertEqual(city.timerDate, TestTime.minsk("2026-12-30", 17, 40))
+        XCTAssertFalse(city.isStationWarning)
+
+        let lateCity = makeContent(
+            trip: makeTrip(route: makeDirectRoute(), ticketPurchased: true, phase: .inCity),
+            now: TestTime.minsk("2026-12-30", 18, 25)
+        )
+        XCTAssertEqual(lateCity.style, .stationWarning)
+        XCTAssertEqual(lateCity.tone, .warning)
+        XCTAssertEqual(lateCity.headline, "Пора на вокзал")
+        XCTAssertEqual(lateCity.detailLine, "Обратный поезд №603 в 18:40")
+        XCTAssertEqual(lateCity.timerDate, TestTime.minsk("2026-12-30", 18, 40))
+        XCTAssertTrue(lateCity.isStationWarning)
+
+        let returnPrep = makeTrip(route: makeDirectRoute(), ticketPurchased: true, phase: .returnPreparation)
+        let early = makeContent(trip: returnPrep, now: TestTime.minsk("2026-12-30", 17, 0))
+        XCTAssertEqual(early.style, .preparation)
+        XCTAssertEqual(early.tone, .neutral)
+        XCTAssertEqual(early.headline, "Подготовка")
+        XCTAssertEqual(early.detailLine, "Обратный поезд №603 · Гомель → Светлогорск")
+        XCTAssertEqual(early.timerDate, TestTime.minsk("2026-12-30", 18, 40))
+
+        let soon = makeContent(trip: returnPrep, now: TestTime.minsk("2026-12-30", 17, 45))
+        XCTAssertEqual(soon.style, .departureSoon)
+        XCTAssertEqual(soon.tone, .accent)
+        XCTAssertEqual(soon.headline, "До отправления поезда осталось")
+
+        let warning = makeContent(trip: returnPrep, now: TestTime.minsk("2026-12-30", 18, 25))
+        XCTAssertEqual(warning.style, .stationWarning)
+        XCTAssertEqual(warning.tone, .warning)
+        XCTAssertEqual(warning.headline, "Пора на вокзал")
+        XCTAssertTrue(warning.isStationWarning)
+    }
+
+    func testCompletedAndIdleStylesStayNeutralWithoutTimer() {
+        let completed = makeContent(
+            trip: makeTrip(route: makeDirectRoute(), ticketPurchased: true, phase: .completed),
+            now: TestTime.minsk("2026-12-31", 10, 0)
+        )
+        XCTAssertEqual(completed.style, .completed)
+        XCTAssertEqual(completed.tone, .neutral)
+        XCTAssertEqual(completed.headline, "Поездка завершена")
+        XCTAssertEqual(completed.detailLine, "Поездка в архиве")
+        XCTAssertNil(completed.timerDate)
+        XCTAssertFalse(completed.isStationWarning)
+
+        let idle = makeContent(
+            trip: makeTrip(route: nil, ticketPurchased: false, phase: .planning),
+            now: TestTime.minsk("2026-12-28", 12, 0)
+        )
+        XCTAssertEqual(idle.style, .idle)
+        XCTAssertEqual(idle.tone, .neutral)
+        XCTAssertEqual(idle.headline, "Пунктир")
+        XCTAssertEqual(idle.detailLine, "Маршрут не выбран")
+        XCTAssertNil(idle.timerDate)
+        XCTAssertEqual(idle.lineProgress, 0, accuracy: 1e-9)
+        XCTAssertFalse(idle.isStationWarning)
+    }
 }

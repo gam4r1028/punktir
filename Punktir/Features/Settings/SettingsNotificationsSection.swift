@@ -325,6 +325,7 @@ struct NotificationsSettingsSection: View {
         case .checkTicket: return "ticket.fill"
         case .timeToLeave: return "figure.walk"
         case .departureSoon: return "tram.fill"
+        case .stationBoarding: return "figure.walk.circle.fill"
         case .stationArrival: return "mappin.and.ellipse"
         case .transferArrival: return "arrow.triangle.swap"
         case .nextTrainSoon: return "clock.arrow.circlepath"

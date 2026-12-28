@@ -11,6 +11,7 @@ struct RouteDetailSheet: View {
 
     @State private var showTicketSheet = false
     @State private var showReplaceConfirm = false
+    @State private var showCancelConfirm = false
 
     private var trip: Trip? { appState.activeTrip }
     private var isSelected: Bool { trip?.selectedRoute?.id == option.id }
@@ -278,6 +279,25 @@ struct RouteDetailSheet: View {
                         }
                         .prominentAction()
                         .accessibilityIdentifier("routeDetail.confirmTickets")
+                        Button(role: .destructive) {
+                            showCancelConfirm = true
+                        } label: {
+                            Label("Отменить выбор маршрута", systemImage: "xmark.circle")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .secondaryAction()
+                        .accessibilityIdentifier("routeDetail.cancelSelection")
+                        .alert("Отменить выбранный маршрут?", isPresented: $showCancelConfirm) {
+                            Button("Оставить", role: .cancel) {}
+                            Button("Отменить маршрут", role: .destructive) {
+                                if appState.cancelSelectedRoute(tripID: trip.id) {
+                                    Haptics.notify(enabled: appState.settings.hapticsEnabled, type: .success)
+                                    dismiss()
+                                }
+                            }
+                        } message: {
+                            Text("Маршрут будет снят с поездки, а этап вернётся к планированию. Параметры поездки и расписание останутся на месте.")
+                        }
                         Text("Выбор маршрута ещё не покупка. Подтверждение добавит билеты в бюджет и включит напоминания.")
                             .font(.caption)
                             .foregroundStyle(Theme.textTertiary)
