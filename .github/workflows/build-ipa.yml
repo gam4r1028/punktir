@@ -91,10 +91,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-          xcodegen --version
+          source scripts/install_xcodegen.sh
           xcodegen generate --spec project.yml
 
       - name: Run unit tests on iOS Simulator
@@ -156,10 +153,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-          xcodegen --version
+          source scripts/install_xcodegen.sh
           xcodegen generate --spec project.yml
 
       - name: Run UI smoke tests on iOS Simulator
@@ -277,10 +271,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-          xcodegen --version
+          source scripts/install_xcodegen.sh
           xcodegen generate --spec project.yml
 
       - name: Archive without code signing
@@ -412,10 +403,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-          xcodegen --version
+          source scripts/install_xcodegen.sh
           xcodegen generate --spec project.yml
 
       - name: Prepare signing assets
