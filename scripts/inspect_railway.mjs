@@ -33,6 +33,11 @@ try {
   if (appScript) {
     await writeFile(new URL('public-app-script.js', directory), await get(appScript));
   }
+  // Endpoint and GET term parameter observed in WS_RW_APP.requests.stationName.
+  const stationURL = new URL('https://pass.rw.by/ru/ajax/autocomplete/search/');
+  stationURL.searchParams.set('term', 'Минск');
+  const stations = JSON.parse(await get(stationURL));
+  await writeFile(new URL('station-search-response.json', directory), JSON.stringify(stations, null, 2));
   dom.window.close();
 
   const url = new URL('https://pass.rw.by/ru/route/');
