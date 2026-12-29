@@ -8,6 +8,13 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      runner:
+        description: "macOS runner (Intel is a fallback when ARM capacity is exhausted)"
+        type: choice
+        default: macos-26
+        options:
+          - macos-26
+          - macos-26-intel
       export_method:
         description: "Метод экспорта подписанного IPA (нужны подходящие сертификат и профили)"
         type: choice
@@ -51,7 +58,7 @@ jobs:
   # -------------------------------------------------------------------------
   unit-tests:
     name: Unit tests (PunktirTests)
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 45
     steps:
       - name: Checkout
@@ -119,7 +126,7 @@ jobs:
   # -------------------------------------------------------------------------
   ui-tests:
     name: UI smoke tests (PunktirUITests)
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 60
     steps:
       - name: Checkout
@@ -238,7 +245,7 @@ jobs:
   unsigned-ipa:
     name: Unsigned IPA
     needs: [unit-tests, ui-tests, dom-tests]
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 60
     permissions:
       contents: write
@@ -361,7 +368,7 @@ jobs:
     name: Signed IPA
     needs: [unsigned-ipa, signing-check]
     if: ${{ !cancelled() && needs['unsigned-ipa'].result == 'success' && needs.signing-check.outputs.mode != 'none' }}
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 75
     permissions:
       contents: write
