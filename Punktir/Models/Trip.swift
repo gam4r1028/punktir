@@ -20,6 +20,9 @@ struct Trip: Codable, Identifiable, Hashable {
     var title: String
     var originStationID: String
     var destinationStationID: String
+    /// Необязательная станция пересадки для произвольного направления.
+    var transferStationID: String? = nil
+    var scheduleWarning: String? = nil
     /// Календарный день отправления туда (начало дня в Europe/Minsk).
     var outboundDate: Date
     /// Календарный день обратного отправления.

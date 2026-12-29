@@ -21,12 +21,14 @@ final class PunktirUITests: XCTestCase {
         let app = launchApp()
 
         // Главный экран с панелью вкладок появляется после загрузки состояния.
-        let companionTab = app.buttons["tab.companion"]
+        let companionTab = app.tabBars.buttons["Компаньон"]
         XCTAssertTrue(companionTab.waitForExistence(timeout: 30), "Панель вкладок должна появиться после запуска")
 
-        for identifier in ["tab.route", "tab.journey", "tab.map", "tab.companion"] {
-            XCTAssertTrue(app.buttons[identifier].exists, "Ожидалась вкладка \(identifier)")
+        for title in ["Маршрут", "В пути", "Карта", "Компаньон"] {
+            XCTAssertTrue(app.tabBars.buttons[title].exists, "Ожидалась вкладка \(title)")
         }
+
+        capture(app, name: "01-route")
 
         // Переходим на вкладку «Компаньон».
         companionTab.tap()
@@ -35,6 +37,7 @@ final class PunktirUITests: XCTestCase {
             tripTitle.waitForExistence(timeout: 15),
             "На вкладке «Компаньон» должна показаться активная поездка (создаётся по умолчанию в режиме -uiTesting)"
         )
+        capture(app, name: "02-companion")
 
         // Открываем настройки.
         let settingsButton = app.buttons["companion.openSettings"]
@@ -48,5 +51,34 @@ final class PunktirUITests: XCTestCase {
         // После закрытия настроек снова виден «Компаньон».
         XCTAssertTrue(tripTitle.waitForExistence(timeout: 15), "После закрытия настроек должен снова открыться «Компаньон»")
         XCTAssertFalse(done.exists, "Лист настроек должен быть закрыт")
+    }
+
+    func testTripEditorShowsStationsAndSameDayWithoutMandatoryBudget() {
+        let app = launchApp()
+        let edit = app.buttons["route.editTrip"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 30))
+        edit.tap()
+        let save = app.buttons["tripEditor.save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.switches["Обратно в тот же день"].exists)
+        XCTAssertFalse(app.textFields["Общий бюджет поездки"].exists)
+        capture(app, name: "03-trip-editor")
+        save.tap()
+        XCTAssertTrue(edit.waitForExistence(timeout: 10))
+    }
+
+    private func capture(_ app: XCUIApplication, name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func testFreshInstallDoesNotOfferUnverifiedLegacyTrains() {
+        let app = launchApp()
+        XCTAssertTrue(app.buttons["route.refresh"].waitForExistence(timeout: 30))
+        let legacyOptions = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "route.option."))
+        XCTAssertEqual(legacyOptions.count, 0)
+        XCTAssertTrue(app.staticTexts["Пока нет подходящих вариантов"].exists)
     }
 }

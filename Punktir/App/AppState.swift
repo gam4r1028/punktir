@@ -99,7 +99,7 @@ final class AppState: ObservableObject {
     let notificationService: NotificationService
     private let belZhDService: BelZhDService
     private let bundledStations: [Station]
-    private let bundledSnapshot: ScheduleSnapshot
+    private let emptySnapshot: ScheduleSnapshot
 
     private var cancellables = Set<AnyCancellable>()
     private var autoRefreshTask: Task<Void, Never>?
@@ -119,7 +119,7 @@ final class AppState: ObservableObject {
         self.notificationService = NotificationService()
         self.belZhDService = BelZhDService()
         self.bundledStations = BundledResources.loadStations()
-        self.bundledSnapshot = BundledResources.loadSnapshot()
+        self.emptySnapshot = ScheduleDataPolicy.empty
 
         var loaded = PersistedState()
         var loadError: String?
@@ -129,7 +129,14 @@ final class AppState: ObservableObject {
             loadError = error.localizedDescription
         }
 
-        self.trips = loaded.trips
+        self.trips = loaded.trips.map { trip in
+            var copy = trip
+            copy.selectedRoute = trip.selectedRoute.map(SelectedRouteReconciler.cached)
+            if copy.selectedRoute != nil, loaded.schedule?.parserRevision != ScheduleDataPolicy.parserRevision {
+                copy.scheduleWarning = "Маршрут сохранён старой версией. Загрузите расписание БЖД, чтобы проверить поезда."
+            }
+            return copy
+        }
         self.activeTripID = loaded.activeTripID ?? loaded.trips.first?.id
         self.settings = loaded.settings
         self.customStations = loaded.customStations
@@ -139,7 +146,7 @@ final class AppState: ObservableObject {
         if let saved = Self.normalizePersistedSchedule(loaded.schedule), !saved.segments.isEmpty {
             self.schedule = saved
         } else {
-            self.schedule = bundledSnapshot
+            self.schedule = emptySnapshot
         }
 
         let isUITesting = ProcessInfo.processInfo.arguments.contains("-uiTesting")
@@ -156,6 +163,11 @@ final class AppState: ObservableObject {
         }
         self.storageErrorMessage = loadError
         self.isRestoring = false
+
+        notificationService.onOpenTrip = { [weak self] id in
+            guard let url = URL(string: "punktir://trip/\(id.uuidString)") else { return }
+            self?.handleIncomingURL(url)
+        }
 
         gps.$state
             .receive(on: RunLoop.main)
@@ -174,18 +186,7 @@ final class AppState: ObservableObject {
     }
 
     private static func normalizePersistedSchedule(_ snapshot: ScheduleSnapshot?) -> ScheduleSnapshot? {
-        guard var snapshot else { return nil }
-        // После перезапуска данные прошлой сессии — это кэш, а не live.
-        snapshot.segments = snapshot.segments.map { segment in
-            var copy = segment
-            if copy.dataStatus == .live { copy.dataStatus = .cached }
-            return copy
-        }
-        if snapshot.status == .live {
-            snapshot.status = .cached
-            snapshot.note = "Сохранённый кэш прошлой сессии. Обновите расписание, чтобы получить актуальные данные."
-        }
-        return snapshot
+        ScheduleDataPolicy.restore(snapshot)
     }
 
     private func bootstrapAsyncState() async {
@@ -234,7 +235,11 @@ final class AppState: ObservableObject {
     }
 
     func hubStations() -> [Station] {
-        RouteSearchService.hubStationIDs.compactMap { station(id: $0) }
+        if let id = activeTrip?.transferStationID, let selected = station(id: id) { return [selected] }
+        // Для других направлений не навязываем Жлобин и Калинковичи.
+        if let trip = activeTrip,
+           Set([trip.originStationID, trip.destinationStationID]) != Set(["svetlogorsk", "gomel"]) { return [] }
+        return RouteSearchService.hubStationIDs.compactMap { station(id: $0) }
     }
 
     var canUndoExpenseDelete: Bool { lastDeletedExpense != nil }
@@ -422,8 +427,9 @@ final class AppState: ObservableObject {
         configureGPS()
         restartAutoRefreshTimer()
         Task {
-            if notificationsEnabled { await scheduleNotifications(requestPermission: true) }
-            else { await scheduleNotifications(requestPermission: false) }
+            // Системный запрос появится при подтверждении билетов, когда есть
+            // конкретные события поездки, а не на приветственном экране.
+            await scheduleNotifications(requestPermission: false)
             await syncLiveActivity()
         }
     }
@@ -438,11 +444,12 @@ final class AppState: ObservableObject {
         budget: Double,
         minimumTransferMinutes: Int,
         preferredReturnHour: Int,
-        preferredReturnMinute: Int
+        preferredReturnMinute: Int,
+        transferStationID: String? = nil
     ) -> UUID {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let fallbackTitle = "\(stationName(id: originID)) — \(stationName(id: destinationID))"
-        let trip = Trip(
+        var trip = Trip(
             title: trimmed.isEmpty ? fallbackTitle : trimmed,
             originStationID: originID,
             destinationStationID: destinationID,
@@ -453,6 +460,7 @@ final class AppState: ObservableObject {
             preferredReturnHour: preferredReturnHour,
             preferredReturnMinute: preferredReturnMinute
         )
+        trip.transferStationID = transferStationID
         trips.append(trip)
         activeTripID = trip.id
         selectedTab = .route
@@ -476,7 +484,8 @@ final class AppState: ObservableObject {
         budget: Double,
         minimumTransferMinutes: Int,
         preferredReturnHour: Int,
-        preferredReturnMinute: Int
+        preferredReturnMinute: Int,
+        transferStationID: String? = nil
     ) -> Bool {
         guard let index = trips.firstIndex(where: { $0.id == tripID }) else { return false }
         var trip = trips[index]
@@ -488,6 +497,7 @@ final class AppState: ObservableObject {
         trip.title = trimmed.isEmpty ? "\(stationName(id: originID)) — \(stationName(id: destinationID))" : trimmed
         trip.originStationID = originID
         trip.destinationStationID = destinationID
+        trip.transferStationID = transferStationID
         trip.outboundDate = BelarusTime.startOfDay(outboundDate)
         trip.returnDate = max(trip.outboundDate, BelarusTime.startOfDay(returnDate))
         trip.budgetTotal = max(0, budget)
@@ -882,7 +892,10 @@ final class AppState: ObservableObject {
         )
         notificationStatus = status
         let allowed = status == .authorized || status == .provisional || status == .ephemeral
-        plannedNotificationsCount = (settings.notificationsEnabled && allowed) ? planned.count : 0
+        plannedNotificationsCount = (settings.notificationsEnabled && allowed) ? notificationService.scheduledCount : 0
+        if requestPermission, let error = notificationService.schedulingError {
+            showToast(error, icon: "bell.slash")
+        }
     }
 
     func plannedNotificationPreview() -> [PlannedNotification] {
@@ -932,7 +945,7 @@ final class AppState: ObservableObject {
             if userInitiated { showToast("Не найдены выбранные станции", icon: "exclamationmark.triangle.fill") }
             return
         }
-        guard !origin.expressCode.isEmpty, !destination.expressCode.isEmpty, origin.id != destination.id else {
+        guard origin.hasScheduleCode, destination.hasScheduleCode, origin.id != destination.id else {
             scheduleRefreshError = "Для выбранных станций не заполнены экспресс-коды."
             if userInitiated { showToast("Заполните экспресс-коды станций в настройках", icon: "exclamationmark.triangle.fill") }
             return
@@ -954,15 +967,35 @@ final class AppState: ObservableObject {
             )
             let outcome = ScheduleMerger.merge(previous: schedule, result: result)
             schedule = outcome.snapshot
+            for index in trips.indices {
+                guard let route = trips[index].selectedRoute else { continue }
+                let keys = Set(route.allSegments.map {
+                    SchedulePairKey(fromStationID: $0.fromStationID, toStationID: $0.toStationID, dayKey: $0.dayKey)
+                })
+                guard !keys.isDisjoint(with: result.attemptedPairKeys) else { continue }
+                let revision = SelectedRouteReconciler.reconcile(route, with: result,
+                    minimumTransferMinutes: trips[index].minimumTransferMinutes)
+                trips[index].selectedRoute = revision.route
+                if keys.isSubset(of: result.successfulPairKeys) {
+                    trips[index].scheduleWarning = revision.warning
+                } else {
+                    trips[index].scheduleWarning = revision.warning ?? trips[index].scheduleWarning
+                }
+            }
             updateHistory.insert(outcome.record, at: 0)
             if updateHistory.count > 20 { updateHistory = Array(updateHistory.prefix(20)) }
             refreshBanner = outcome.bannerText
             persist()
             reconcilePhases()
+            await scheduleNotifications(requestPermission: false)
+            await syncLiveActivity()
             if userInitiated { showToast(outcome.bannerText, icon: "arrow.triangle.2.circlepath.circle.fill") }
         } catch {
             let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             scheduleRefreshError = message
+            if let index = activeTripIndex, let route = trips[index].selectedRoute {
+                trips[index].selectedRoute = SelectedRouteReconciler.cached(route)
+            }
             var previous = schedule
             if previous.status == .live {
                 previous.status = .cached
@@ -1009,13 +1042,13 @@ final class AppState: ObservableObject {
         isRestoring = true
         let hadHistory = !updateHistory.isEmpty
         _ = hadHistory
-        schedule = bundledSnapshot
+        schedule = emptySnapshot
         refreshBanner = nil
         scheduleRefreshError = nil
         isRestoring = false
         persist()
         Task { await belZhDService.clearWebsiteData() }
-        showToast("Расписание сброшено к встроенному снимку", icon: "arrow.counterclockwise.circle.fill")
+        showToast("Кэш очищен. Загрузите расписание с БЖД.", icon: "arrow.counterclockwise.circle.fill")
     }
 
     // MARK: - Expenses
@@ -1483,6 +1516,28 @@ final class AppState: ObservableObject {
 
     // MARK: - Custom stations
 
+    /// Коды приходят только из выбранной пользователем станции официальной формы.
+    /// Неизвестные координаты сохраняются как 0,0 и не используются как GPS-точка.
+    func rememberOfficialStation(name: String, code: String, esr: String?) -> Station {
+        if let existing = allStations.first(where: {
+            !code.isEmpty ? $0.expressCode == code
+                : ($0.expressCode.isEmpty && !(esr ?? "").isEmpty && $0.esrCode == esr)
+        }) { return existing }
+        let key = code.isEmpty ? "esr-\(esr ?? "")" : code
+        let station = Station(id: "rw-\(key)", name: name, expressCode: code,
+                              esrCode: esr, latitude: 0, longitude: 0, city: name, isCustom: true)
+        customStations.append(station)
+        persist()
+        Task { [weak self] in
+            guard let coordinate = await MapService.coordinateForStation(named: name),
+                  let self, let index = self.customStations.firstIndex(where: { $0.id == station.id }) else { return }
+            self.customStations[index].latitude = coordinate.latitude
+            self.customStations[index].longitude = coordinate.longitude
+            self.persist()
+        }
+        return station
+    }
+
     func addCustomStation(from draft: StationDraft) -> Result<Station, StationValidationError> {
         switch draft.validate() {
         case .failure(let error):
@@ -1583,15 +1638,20 @@ final class AppState: ObservableObject {
             let hadTrips = !trips.isEmpty
 
             isRestoring = true
-            trips = decoded.trips
+            trips = decoded.trips.map { trip in
+                var copy = trip
+                copy.selectedRoute = trip.selectedRoute.map(SelectedRouteReconciler.cached)
+                if copy.selectedRoute != nil, decoded.schedule?.parserRevision != ScheduleDataPolicy.parserRevision {
+                    copy.scheduleWarning = "Маршрут сохранён старой версией. Загрузите расписание БЖД, чтобы проверить поезда."
+                }
+                return copy
+            }
             activeTripID = activeID
             settings = decoded.settings
             customStations = decoded.customStations
             updateHistory = decoded.updateHistory
             onboardingCompleted = true
-            if let normalizedSchedule, !normalizedSchedule.segments.isEmpty {
-                schedule = normalizedSchedule
-            }
+            schedule = normalizedSchedule ?? emptySnapshot
             if !hadTrips { selectedTab = .route }
             isRestoring = false
 
@@ -1611,7 +1671,7 @@ final class AppState: ObservableObject {
         trips = []
         activeTripID = nil
         settings = .default
-        schedule = bundledSnapshot
+        schedule = emptySnapshot
         customStations = []
         updateHistory = []
         onboardingCompleted = false

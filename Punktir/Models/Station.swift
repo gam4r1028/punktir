@@ -40,6 +40,10 @@ struct Station: Codable, Identifiable, Hashable {
         CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
     }
 
+    var hasScheduleCode: Bool {
+        !expressCode.isEmpty || !(esrCode ?? "").isEmpty
+    }
+
     var hasValidCoordinate: Bool {
         (-90.0...90.0).contains(latitude) && (-180.0...180.0).contains(longitude)
             && !(latitude == 0 && longitude == 0)

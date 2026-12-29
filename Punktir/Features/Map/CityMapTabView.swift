@@ -121,6 +121,7 @@ struct CityMapTabView: View {
             handleTargetIfNeeded()
             applyCamera()
         }
+        .onChange(of: appState.customStations) { _, _ in applyCamera() }
     }
 
     // MARK: - Content
@@ -130,6 +131,10 @@ struct CityMapTabView: View {
             VStack(alignment: .leading, spacing: 16) {
                 header(trip)
                 modePicker
+                if mode == .city, cityCenter(for: trip) == nil {
+                    Text("Не удалось определить координаты этой станции. Расписание и напоминания доступны.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 mapCard(trip)
                 if mode == .route {
                     routeSchemeCard(trip)
@@ -253,7 +258,7 @@ struct CityMapTabView: View {
                 UserAnnotation()
             }
             if mode == .city {
-                if let destination = appState.station(id: trip.destinationStationID) {
+                if let destination = appState.station(id: trip.destinationStationID), destination.hasValidCoordinate {
                     Marker("Вокзал · \(destination.shortName)", systemImage: "tram.fill", coordinate: destination.coordinate)
                         .tint(Theme.accent)
                 }
@@ -443,8 +448,8 @@ struct CityMapTabView: View {
     // MARK: - Camera
 
     private func cityCenter(for trip: Trip) -> CLLocationCoordinate2D? {
-        appState.station(id: trip.destinationStationID)?.coordinate
-            ?? appState.station(id: trip.originStationID)?.coordinate
+        guard let station = appState.station(id: trip.destinationStationID), station.hasValidCoordinate else { return nil }
+        return station.coordinate
     }
 
     private var citySpanDegrees: Double {
@@ -462,19 +467,19 @@ struct CityMapTabView: View {
         var result: [CLLocationCoordinate2D] = []
         if let route = trip.selectedRoute {
             for segment in route.allSegments {
-                if let from = appState.station(id: segment.fromStationID) {
+                if let from = appState.station(id: segment.fromStationID), from.hasValidCoordinate {
                     result.append(from.coordinate)
                 }
-                if let to = appState.station(id: segment.toStationID) {
+                if let to = appState.station(id: segment.toStationID), to.hasValidCoordinate {
                     result.append(to.coordinate)
                 }
             }
         }
         if result.isEmpty {
-            if let origin = appState.station(id: trip.originStationID) { result.append(origin.coordinate) }
-            if let destination = appState.station(id: trip.destinationStationID) { result.append(destination.coordinate) }
+            if let origin = appState.station(id: trip.originStationID), origin.hasValidCoordinate { result.append(origin.coordinate) }
+            if let destination = appState.station(id: trip.destinationStationID), destination.hasValidCoordinate { result.append(destination.coordinate) }
         }
-        if let target = highlightedStationID, let station = appState.station(id: target) {
+        if let target = highlightedStationID, let station = appState.station(id: target), station.hasValidCoordinate {
             result.append(station.coordinate)
         }
         return result
@@ -568,7 +573,7 @@ struct CityMapTabView: View {
         let trip = appState.activeTrip
         let center = trip.flatMap { cityCenter(for: $0) }
         return PlaceSearchKey(
-            active: trip != nil,
+            active: trip != nil && center != nil,
             centerLat: center?.latitude ?? 0,
             centerLon: center?.longitude ?? 0,
             cityName: cityName,
@@ -889,7 +894,7 @@ struct CityMapTabView: View {
         var seen = Set<String>()
         var result: [Station] = []
         func append(_ id: String) {
-            guard seen.insert(id).inserted, let station = appState.station(id: id) else { return }
+            guard seen.insert(id).inserted, let station = appState.station(id: id), station.hasValidCoordinate else { return }
             result.append(station)
         }
         append(trip.originStationID)

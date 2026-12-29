@@ -6,6 +6,7 @@ enum BelZhDError: LocalizedError {
     case offline(String)
     case verificationRequired
     case sourceReturnedNoPage
+    case unrecognizedPage
     case allPairsFailed([String])
 
     var errorDescription: String? {
@@ -15,6 +16,7 @@ enum BelZhDError: LocalizedError {
         case .offline(let detail): return "Нет связи с pass.rw.by: \(detail)"
         case .verificationRequired: return "Сайт показал проверку браузера вместо расписания. Повторите позже или импортируйте снимок вручную."
         case .sourceReturnedNoPage: return "Источник не вернул страницу расписания."
+        case .unrecognizedPage: return "Не удалось прочитать расписание. Откройте страницу БЖД и повторите загрузку."
         case .allPairsFailed(let details): return "Не удалось загрузить расписание: \(details.joined(separator: "; "))"
         }
     }
@@ -30,6 +32,8 @@ struct RouteFetchRequest: Hashable {
     let fromExpressCode: String
     let toExpressCode: String
     let url: URL
+    var fromESRCode: String? = nil
+    var toESRCode: String? = nil
 }
 
 struct RawParsedFare: Codable, Hashable {
@@ -144,6 +148,12 @@ enum BelZhDParser {
                 continue
             }
             guard durationMinutes > 0 else { continue }
+            if let arrMinutes = parseTimeMinutes(row.arr) {
+                let clockDuration = (arrMinutes - depMinutes + 24 * 60) % (24 * 60)
+                guard durationMinutes % (24 * 60) == clockDuration else {
+                    throw BelZhDError.unrecognizedPage
+                }
+            }
             let arrival = departure.addingTimeInterval(TimeInterval(durationMinutes * 60))
 
             var fares: [FareOption] = []
@@ -153,8 +163,8 @@ enum BelZhDParser {
                 if !trimmedName.isEmpty { lastClassName = trimmedName }
                 guard let price = raw.price, price.isFinite, price >= 0 else { continue }
                 let name = trimmedName.isEmpty ? (lastClassName.isEmpty ? "Полный" : lastClassName) : trimmedName
-                let known = raw.seatsKnown ?? false
-                let seats: Int? = known ? max(0, raw.seats ?? 0) : nil
+                let known = raw.seatsKnown == true && raw.seats != nil && (raw.seats ?? -1) >= 0
+                let seats: Int? = known ? raw.seats : nil
                 let currency = normalizeCurrency(raw.currency)
 
                 // Один и тот же класс с той же ценой сайт отдаёт несколькими
@@ -210,6 +220,9 @@ enum BelZhDParser {
                 fetchedAt: fetchedAt,
                 sourceURL: request.url.absoluteString
             ))
+        }
+        if result.count != page.rows.count || (result.isEmpty && page.notFound != true) {
+            throw BelZhDError.unrecognizedPage
         }
         return result
     }

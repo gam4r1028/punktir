@@ -32,6 +32,7 @@ struct PlannedNotification: Identifiable, Equatable {
     var title: String
     var body: String
     var date: Date
+    var tripID: UUID? = nil
 
     var identifier: String { "\(NotificationService.identifierPrefix)\(id)" }
 }
@@ -66,7 +67,8 @@ enum NotificationPlanner {
                 kind: kind,
                 title: title,
                 body: body,
-                date: date
+                date: date,
+                tripID: trip.id
             ))
         }
 
@@ -145,6 +147,15 @@ enum NotificationPlanner {
                 body: "Поезд №\(firstInbound.trainNumber) из \(destinationName) отправится в \(DateFormatters.time.string(from: returnDeparture)).",
                 date: returnDeparture.addingTimeInterval(-30 * 60)
             )
+            if !preferences.timeToReturn || !preferences.sortedReturnReminderMinutes.contains(20) {
+                add(
+                    .stationBoarding,
+                    suffix: "back",
+                    title: "Пора на вокзал",
+                    body: "До обратного поезда №\(firstInbound.trainNumber) осталось 20 минут. Вокзал: \(destinationName).",
+                    date: returnDeparture.addingTimeInterval(-20 * 60)
+                )
+            }
         }
         if preferences.timeToReturn {
             for minutes in preferences.sortedReturnReminderMinutes {

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import json
+import argparse
 import subprocess
 import sys
 
@@ -27,6 +28,9 @@ def runtime_sort_key(runtime: str) -> tuple:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--device", help="Exact iPhone model to reuse or create, e.g. iPhone 13")
+    args = parser.parse_args()
     try:
         raw = subprocess.check_output(
             ["xcrun", "simctl", "list", "devices", "available", "--json"],
@@ -62,6 +66,26 @@ def main() -> int:
         return 1
 
     candidates.sort(key=lambda item: (item[0], item[2]))
+    if args.device:
+        matching = [item for item in candidates if item[2] == args.device]
+        if matching:
+            candidates = matching
+        else:
+            try:
+                types = json.loads(subprocess.check_output(
+                    ["xcrun", "simctl", "list", "devicetypes", "--json"], text=True
+                )).get("devicetypes", [])
+                device_type = next(t["identifier"] for t in types if t.get("name") == args.device)
+                runtime = candidates[-1][1]
+                created = subprocess.check_output(
+                    ["xcrun", "simctl", "create", args.device, device_type, runtime], text=True
+                ).strip()
+                print(f"Создан симулятор: {args.device} ({runtime})", file=sys.stderr)
+                print(created)
+                return 0
+            except Exception as exc:
+                print(f"Не удалось подготовить {args.device}: {exc}", file=sys.stderr)
+                return 1
     _, runtime, name, udid = candidates[-1]
     print(f"Выбран симулятор: {name} ({runtime})", file=sys.stderr)
     print(udid)

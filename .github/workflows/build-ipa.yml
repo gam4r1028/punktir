@@ -2,12 +2,19 @@ name: Build IPA
 
 on:
   push:
-    branches: [main]
+    branches: [main, "codex/**"]
     tags: ["v*"]
   pull_request:
     branches: [main]
   workflow_dispatch:
     inputs:
+      runner:
+        description: "macOS runner (Intel is a fallback when ARM capacity is exhausted)"
+        type: choice
+        default: macos-26
+        options:
+          - macos-26
+          - macos-26-intel
       export_method:
         description: "Метод экспорта подписанного IPA (нужны подходящие сертификат и профили)"
         type: choice
@@ -22,16 +29,36 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-ipa-${{ github.ref }}
-  cancel-in-progress: false
+  group: build-ipa-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
 
 jobs:
+  dom-tests:
+    name: DOM parser regressions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - name: Inspect public railway pages (read-only, optional)
+        run: node scripts/inspect_railway.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: railway-inspection
+          path: build/railway-inspection
+          if-no-files-found: ignore
+
   # -------------------------------------------------------------------------
   # Unit-тесты — обязательный гейт для сборки архива.
   # -------------------------------------------------------------------------
   unit-tests:
     name: Unit tests (PunktirTests)
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 45
     steps:
       - name: Checkout
@@ -64,10 +91,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-          xcodegen --version
+          source scripts/install_xcodegen.sh
           xcodegen generate --spec project.yml
 
       - name: Run unit tests on iOS Simulator
@@ -99,9 +123,8 @@ jobs:
   # -------------------------------------------------------------------------
   ui-tests:
     name: UI smoke tests (PunktirUITests)
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 60
-    continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -130,10 +153,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-          xcodegen --version
+          source scripts/install_xcodegen.sh
           xcodegen generate --spec project.yml
 
       - name: Run UI smoke tests on iOS Simulator
@@ -141,7 +161,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build
-          SIM_UDID="$(python3 scripts/select_simulator.py)"
+          SIM_UDID="$(python3 scripts/select_simulator.py --device "iPhone 13")"
           echo "Симулятор: $SIM_UDID"
           xcodebuild test \
             -project Punktir.xcodeproj \
@@ -158,6 +178,18 @@ jobs:
           name: ui-test-results
           path: build/UITests.xcresult
           retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Export screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path build/UITests.xcresult --output-path build/screenshots
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-screenshots
+          path: build/screenshots
           if-no-files-found: ignore
 
   # -------------------------------------------------------------------------
@@ -206,8 +238,8 @@ jobs:
   # -------------------------------------------------------------------------
   unsigned-ipa:
     name: Unsigned IPA
-    needs: unit-tests
-    runs-on: macos-26
+    needs: [unit-tests, ui-tests, dom-tests]
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 60
     permissions:
       contents: write
@@ -239,10 +271,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-          xcodegen --version
+          source scripts/install_xcodegen.sh
           xcodegen generate --spec project.yml
 
       - name: Archive without code signing
@@ -330,7 +359,7 @@ jobs:
     name: Signed IPA
     needs: [unsigned-ipa, signing-check]
     if: ${{ !cancelled() && needs['unsigned-ipa'].result == 'success' && needs.signing-check.outputs.mode != 'none' }}
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 75
     permissions:
       contents: write
@@ -374,10 +403,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-          xcodegen --version
+          source scripts/install_xcodegen.sh
           xcodegen generate --spec project.yml
 
       - name: Prepare signing assets

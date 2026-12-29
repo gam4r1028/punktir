@@ -48,28 +48,32 @@ struct SettingsView: View {
                     }
 
                     AppearanceSettingsSection()
-                    BatterySettingsSection()
-                    TripDefaultsSettingsSection()
-                    GPSSettingsSection()
-                    LiveActivitySettingsSection()
-                    NotificationsSettingsSection {
-                        activeAlert = .notificationDenied
+                    DisclosureGroup("Уведомления и экран блокировки") {
+                        NotificationsSettingsSection { activeAlert = .notificationDenied }
+                        LiveActivitySettingsSection()
                     }
-                    MapSettingsSection()
-                    ScheduleSettingsSection {
-                        activeAlert = .resetSchedule
+                    DisclosureGroup("Геолокация и карта") {
+                        GPSSettingsSection()
+                        MapSettingsSection()
                     }
-                    StationsSettingsSection(
-                        onAdd: { stationEditorTarget = StationEditorTarget(station: nil) },
-                        onEdit: { station in stationEditorTarget = StationEditorTarget(station: station) },
-                        onShowOnMap: { station in showOnMap(station) },
-                        onDelete: { station in activeAlert = .deleteStation(station) }
-                    )
-                    BackupSettingsSection(
-                        onImport: { url in activeAlert = .importBackup(url) },
-                        onResetAll: { activeAlert = .resetAll }
-                    )
-                    AboutSettingsSection()
+                    DisclosureGroup("Параметры поездок") {
+                        TripDefaultsSettingsSection()
+                        BatterySettingsSection()
+                    }
+                    DisclosureGroup("Данные и сохранение") {
+                        ScheduleSettingsSection { activeAlert = .resetSchedule }
+                        StationsSettingsSection(
+                            onAdd: { stationEditorTarget = StationEditorTarget(station: nil) },
+                            onEdit: { station in stationEditorTarget = StationEditorTarget(station: station) },
+                            onShowOnMap: { station in showOnMap(station) },
+                            onDelete: { station in activeAlert = .deleteStation(station) }
+                        )
+                        BackupSettingsSection(
+                            onImport: { url in activeAlert = .importBackup(url) },
+                            onResetAll: { activeAlert = .resetAll }
+                        )
+                    }
+                    DisclosureGroup("О Пунктире") { AboutSettingsSection() }
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 12)
@@ -111,7 +115,7 @@ struct SettingsView: View {
         case .resetSchedule:
             return Alert(
                 title: Text("Сбросить расписание?"),
-                message: Text("Сохранённый снимок, кэш и история обновлений будут заменены встроенным ручным снимком расписания. Поездки, выбранные маршруты и бюджет не изменятся. Перед покупкой билетов проверьте расписание на pass.rw.by."),
+                message: Text("Кэш расписания будет очищен. Для нового поиска понадобится загрузить поезда с БЖД. Сохранённые поездки и билеты останутся."),
                 primaryButton: .destructive(Text("Сбросить")) {
                     appState.clearScheduleCache()
                     Haptics.notify(enabled: appState.settings.hapticsEnabled, type: .warning)

@@ -160,7 +160,9 @@ enum RouteSearchService {
             legs = connectingLegs(segments: segments, origin: origin, destination: destination, hubID: hubID, dayKey: dayKey, minTransferMinutes: minTransferMinutes)
         case .any:
             legs = directs.map { [$0] }
-            for hubID in hubStationIDs where hubID != origin && hubID != destination {
+            let discoveredHubs = Set(segments.filter { $0.fromStationID == origin }.map(\.toStationID))
+                .intersection(Set(segments.filter { $0.toStationID == destination }.map(\.fromStationID)))
+            for hubID in discoveredHubs.sorted() where hubID != origin && hubID != destination {
                 legs.append(contentsOf: connectingLegs(
                     segments: segments,
                     origin: origin,

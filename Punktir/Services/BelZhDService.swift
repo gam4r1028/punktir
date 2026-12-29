@@ -49,7 +49,7 @@ final class BelZhDService {
         returnDate: Date,
         hubs: [Station]
     ) -> [RouteFetchRequest] {
-        guard !origin.expressCode.isEmpty, !destination.expressCode.isEmpty, origin.id != destination.id else {
+        guard origin.hasScheduleCode, destination.hasScheduleCode, origin.id != destination.id else {
             return []
         }
         let dayKeys = Array(Set([BelarusTime.dayKey(outboundDate), BelarusTime.dayKey(returnDate)])).sorted()
@@ -57,7 +57,7 @@ final class BelZhDService {
         var seen = Set<String>()
 
         func append(from: Station, to: Station, dayKey: String) {
-            guard from.id != to.id, !from.expressCode.isEmpty, !to.expressCode.isEmpty else { return }
+            guard from.id != to.id, from.hasScheduleCode, to.hasScheduleCode else { return }
             let id = "\(dayKey)-\(from.id)-\(to.id)"
             guard !seen.contains(id), let url = routeURL(from: from, to: to, dayKey: dayKey) else { return }
             seen.insert(id)
@@ -70,11 +70,13 @@ final class BelZhDService {
                 toName: to.shortName,
                 fromExpressCode: from.expressCode,
                 toExpressCode: to.expressCode,
-                url: url
+                url: url,
+                fromESRCode: from.esrCode,
+                toESRCode: to.esrCode
             ))
         }
 
-        let usableHubs = hubs.filter { $0.id != origin.id && $0.id != destination.id && !$0.expressCode.isEmpty }
+        let usableHubs = hubs.filter { $0.id != origin.id && $0.id != destination.id && $0.hasScheduleCode }
         for dayKey in dayKeys {
             append(from: origin, to: destination, dayKey: dayKey)
             for hub in usableHubs {

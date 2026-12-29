@@ -1,0 +1,104 @@
+name: Build raw IPA (manual, no tests)
+
+# Only a deliberate manual run. Pushes and pull requests never start this workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "macOS runner (Intel recommended if ARM runners are busy)"
+        type: choice
+        default: macos-26-intel
+        options:
+          - macos-26-intel
+          - macos-26
+
+permissions:
+  contents: read
+
+jobs:
+  raw-ipa:
+    name: Archive unsigned IPA without tests
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    steps:
+      - name: Checkout selected branch
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26
+        shell: bash
+        run: |
+          set -euo pipefail
+          current="$(xcode-select -p 2>/dev/null || true)"
+          major=""
+          if [ -n "$current" ] && [ -x "$current/usr/bin/xcodebuild" ]; then
+            major="$("$current/usr/bin/xcodebuild" -version 2>/dev/null | awk '/^Xcode /{split($2,v,"."); print v[1]}' || true)"
+          fi
+          if [ -z "$major" ] || [ "$major" -lt 26 ]; then
+            candidate="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+            if [ -z "$candidate" ]; then
+              echo "::error::Xcode 26 or newer is required."
+              exit 1
+            fi
+            sudo xcode-select -s "$candidate/Contents/Developer"
+          fi
+          xcodebuild -version
+
+      - name: Generate project
+        shell: bash
+        run: |
+          set -euo pipefail
+          source scripts/install_xcodegen.sh
+          xcodegen generate --spec project.yml
+
+      - name: Archive without signing or tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          xcodebuild archive \
+            -project Punktir.xcodeproj \
+            -scheme Punktir \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath build/Punktir.xcarchive \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            DEVELOPMENT_TEAM=""
+
+      - name: Package IPA including Live Activity extension
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="build/Punktir.xcarchive/Products/Applications/Punktir.app"
+          test -f "$APP/Punktir"
+          test -f "$APP/Info.plist"
+          test -f "$APP/PlugIns/PunktirLiveActivity.appex/PunktirLiveActivity"
+          mkdir -p build/ipa/Payload
+          cp -R "$APP" build/ipa/Payload/
+          (cd build/ipa && zip -qry ../Punktir-raw-unsigned.ipa Payload)
+          test -s build/Punktir-raw-unsigned.ipa
+          (cd build && shasum -a 256 Punktir-raw-unsigned.ipa > SHA256SUMS-raw.txt)
+
+      - name: Upload raw IPA for SideStore
+        uses: actions/upload-artifact@v4
+        with:
+          name: Punktir-raw-unsigned-ipa
+          path: |
+            build/Punktir-raw-unsigned.ipa
+            build/SHA256SUMS-raw.txt
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Write download instructions
+        shell: bash
+        run: |
+          cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          ## Raw unsigned IPA
+          Download **Punktir-raw-unsigned-ipa** from this run's Artifacts section.
+          Extract the ZIP and open **Punktir-raw-unsigned.ipa** in SideStore.
+          Unit, UI and parser tests were intentionally skipped. Compilation must still succeed.
+          EOF

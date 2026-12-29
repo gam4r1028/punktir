@@ -298,7 +298,13 @@ enum TripActivityContentBuilder {
 
     static func staleDate(for trip: Trip, now: Date = Date()) -> Date {
         let minutes = trip.selectedRoute?.dataStatus == .live ? 20.0 : 60.0
-        return now.addingTimeInterval(minutes * 60)
+        let fallback = now.addingTimeInterval(minutes * 60)
+        guard let route = trip.selectedRoute else { return fallback }
+        let boundaries = route.allSegments.flatMap { leg in
+            [leg.departure.addingTimeInterval(-departureSoonLead),
+             leg.departure.addingTimeInterval(-stationWarningLead), leg.departure, leg.arrival]
+        }.filter { $0 > now }
+        return min(fallback, boundaries.min() ?? fallback)
     }
 }
 

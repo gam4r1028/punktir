@@ -250,11 +250,11 @@ final class BelZhDParserTests: XCTestCase {
         XCTAssertEqual(segment.fares.count, 2)
         XCTAssertFalse(segment.fares[0].seatsKnown)
         XCTAssertNil(segment.fares[0].seats)
-        XCTAssertTrue(segment.fares[1].seatsKnown)
-        XCTAssertEqual(segment.fares[1].seats, 0)
+        XCTAssertFalse(segment.fares[1].seatsKnown)
+        XCTAssertNil(segment.fares[1].seats)
         XCTAssertFalse(segment.hasConfirmedSeats)
-        XCTAssertTrue(segment.seatsAreReported)
-        XCTAssertFalse(segment.isAvailableForSale)
+        XCTAssertFalse(segment.seatsAreReported)
+        XCTAssertTrue(segment.isAvailableForSale)
     }
 
     func testOvernightArrivalIsComputedFromDuration() throws {
@@ -304,7 +304,7 @@ final class BelZhDParserTests: XCTestCase {
         XCTAssertNil(try XCTUnwrap(byNumber["104"]).minPrice)
     }
 
-    func testInvalidOrZeroDurationRowsAreSkipped() throws {
+    func testInvalidRowsRejectThePageInsteadOfSilentlyDroppingTrains() throws {
         let page = makeRawPage(
             rows: [
                 makeRawRow(number: "201", dep: "без времени", arr: "10:00", durationMin: 60),
@@ -314,10 +314,7 @@ final class BelZhDParserTests: XCTestCase {
                 makeRawRow(number: "204", dep: "10:00", arr: "11:00", durationMin: 60)
             ]
         )
-        let segments = try BelZhDParser.segments(from: page, request: makeFetchRequest())
-        XCTAssertEqual(segments.map(\.trainNumber), ["203", "204"])
-        XCTAssertEqual(segments[0].durationMinutes, 60)
-        XCTAssertEqual(segments[1].durationMinutes, 60)
+        XCTAssertThrowsError(try BelZhDParser.segments(from: page, request: makeFetchRequest()))
     }
 
     func testTrainTypeMapping() throws {

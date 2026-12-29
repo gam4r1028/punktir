@@ -122,11 +122,15 @@ struct TrainSegment: Codable, Identifiable, Hashable {
     var duration: TimeInterval { TimeInterval(durationMinutes * 60) }
 
     var pricedFares: [FareOption] {
-        fares.filter { $0.price != nil && $0.seatsKnown ? ($0.seats ?? 0) > 0 : true }
+        fares.filter {
+            guard let price = $0.price, price.isFinite, price >= 0 else { return false }
+            return !$0.seatsKnown || ($0.seats ?? 0) > 0
+        }
     }
 
     var cheapestFare: FareOption? {
-        pricedFares.min { ($0.price ?? .greatestFiniteMagnitude) < ($1.price ?? .greatestFiniteMagnitude) }
+        pricedFares.filter { $0.currency.uppercased() == "BYN" }
+            .min { ($0.price ?? .greatestFiniteMagnitude) < ($1.price ?? .greatestFiniteMagnitude) }
     }
 
     var minPrice: Double? { cheapestFare?.price }

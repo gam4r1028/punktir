@@ -10,15 +10,15 @@ enum Theme {
     static let cyan = Color(light: UIColor(red: 0.05, green: 0.55, blue: 0.76, alpha: 1), dark: UIColor(red: 0.42, green: 0.86, blue: 1.0, alpha: 1))
     static let violet = Color(light: UIColor(red: 0.42, green: 0.30, blue: 0.86, alpha: 1), dark: UIColor(red: 0.67, green: 0.58, blue: 1.0, alpha: 1))
 
-    static let background = Color(light: UIColor(red: 0.953, green: 0.965, blue: 0.988, alpha: 1), dark: UIColor(red: 0.027, green: 0.051, blue: 0.102, alpha: 1))
-    static let backgroundElevated = Color(light: UIColor(red: 0.985, green: 0.990, blue: 1.0, alpha: 1), dark: UIColor(red: 0.047, green: 0.086, blue: 0.157, alpha: 1))
+    static let background = Color(uiColor: .systemGroupedBackground)
+    static let backgroundElevated = Color(uiColor: .secondarySystemGroupedBackground)
     static let surface = Color(light: UIColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.86), dark: UIColor(red: 0.067, green: 0.110, blue: 0.196, alpha: 0.82))
-    static let surfaceStrong = Color(light: UIColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 0.98), dark: UIColor(red: 0.082, green: 0.133, blue: 0.231, alpha: 0.98))
-    static let surfaceMuted = Color(light: UIColor(red: 0.93, green: 0.95, blue: 0.98, alpha: 1), dark: UIColor(red: 0.095, green: 0.145, blue: 0.245, alpha: 1))
+    static let surfaceStrong = Color(uiColor: .secondarySystemGroupedBackground)
+    static let surfaceMuted = Color(uiColor: .tertiarySystemFill)
 
-    static let textPrimary = Color(light: UIColor(red: 0.055, green: 0.106, blue: 0.200, alpha: 1), dark: UIColor(red: 0.953, green: 0.969, blue: 1.0, alpha: 1))
-    static let textSecondary = Color(light: UIColor(red: 0.298, green: 0.380, blue: 0.490, alpha: 1), dark: UIColor(red: 0.639, green: 0.710, blue: 0.831, alpha: 1))
-    static let textTertiary = Color(light: UIColor(red: 0.455, green: 0.525, blue: 0.620, alpha: 1), dark: UIColor(red: 0.475, green: 0.549, blue: 0.675, alpha: 1))
+    static let textPrimary = Color(uiColor: .label)
+    static let textSecondary = Color(uiColor: .secondaryLabel)
+    static let textTertiary = Color(uiColor: .tertiaryLabel)
 
     static let positive = Color(light: UIColor(red: 0.055, green: 0.580, blue: 0.380, alpha: 1), dark: UIColor(red: 0.260, green: 0.870, blue: 0.600, alpha: 1))
     static let warning = Color(light: UIColor(red: 0.800, green: 0.455, blue: 0.060, alpha: 1), dark: UIColor(red: 1.0, green: 0.745, blue: 0.345, alpha: 1))
@@ -96,47 +96,8 @@ extension ExpenseCategory {
 /// Фон приложения: мягкий градиент и цветовые пятна. При включённом
 /// «Уменьшении прозрачности» остаётся ровный непрозрачный фон.
 struct AppBackground: View {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-
     var body: some View {
-        ZStack {
-            Theme.background.ignoresSafeArea()
-            if !reduceTransparency {
-                GeometryReader { proxy in
-                    let size = proxy.size
-                    ZStack {
-                        RadialGradient(
-                            colors: [Theme.accent.opacity(0.22), .clear],
-                            center: .center,
-                            startRadius: 0,
-                            endRadius: size.width * 0.75
-                        )
-                        .frame(width: size.width * 1.4, height: size.width * 1.4)
-                        .position(x: size.width * 0.95, y: -size.height * 0.02)
-
-                        RadialGradient(
-                            colors: [Theme.cyan.opacity(0.16), .clear],
-                            center: .center,
-                            startRadius: 0,
-                            endRadius: size.width * 0.65
-                        )
-                        .frame(width: size.width * 1.3, height: size.width * 1.3)
-                        .position(x: size.width * 0.02, y: size.height * 0.62)
-
-                        RadialGradient(
-                            colors: [Theme.violet.opacity(0.13), .clear],
-                            center: .center,
-                            startRadius: 0,
-                            endRadius: size.width * 0.55
-                        )
-                        .frame(width: size.width * 1.2, height: size.width * 1.2)
-                        .position(x: size.width * 0.62, y: size.height * 1.02)
-                    }
-                }
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-            }
-        }
+        Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
     }
 }
 

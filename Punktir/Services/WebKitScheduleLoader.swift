@@ -17,9 +17,18 @@ protocol ScheduleWebLoading: AnyObject {
 /// признак `challenge`, а приложение предлагает повторить позже или
 /// импортировать снимок расписания.
 @MainActor
-final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
+final class WebKitScheduleLoader: NSObject, ScheduleWebLoading, WKNavigationDelegate {
     private var webView: WKWebView?
     private var hostView: UIView?
+    private var navigationError: String?
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if (error as NSError).code != NSURLErrorCancelled { navigationError = error.localizedDescription }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if (error as NSError).code != NSURLErrorCancelled { navigationError = error.localizedDescription }
+    }
 
     private struct DOMProbe: Decodable {
         var rows: [RawParsedRow]
@@ -29,6 +38,7 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
         var looksLikeChallenge: Bool
         var href: String?
         var readyState: String?
+        var sourceError: String?
     }
 
     func fetchRoutePages(_ requests: [RouteFetchRequest]) async throws -> [RawParsedPage] {
@@ -39,6 +49,9 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
             if Task.isCancelled { break }
             let page = await loadAndParse(request, in: view)
             pages.append(page)
+            // Проверка доступа общая для сайта. Не держим пользователя ещё
+            // несколько минут в очереди одинаковых неуспешных запросов.
+            if page.challenge == true || page.status == 0 { break }
         }
         if !pages.isEmpty, pages.allSatisfy({ $0.challenge == true }) {
             throw BelZhDError.verificationRequired
@@ -64,6 +77,7 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
         configuration.websiteDataStore = .default()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: configuration)
+        view.navigationDelegate = self
         view.isUserInteractionEnabled = false
         view.alpha = 0.01
         view.backgroundColor = .clear
@@ -71,7 +85,9 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
 
         if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first,
            let host = scene.windows.first(where: \.isKeyWindow) ?? scene.windows.first {
-            view.frame = CGRect(x: -4, y: -4, width: 1, height: 1)
+            // Сохраняем нормальный мобильный viewport: ширина 1px меняет
+            // адаптивную разметку и может скрывать тарифы ещё до разбора DOM.
+            view.frame = CGRect(x: -1000, y: -1000, width: 390, height: 844)
             host.addSubview(view)
             hostView = host
         }
@@ -96,6 +112,7 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
         // предыдущего документа первая проверка DOM могла прочитать ещё старую
         // страницу (другие станции/дату) и принять её за результат нового запроса.
         await resetDocument(in: view)
+        navigationError = nil
         if Task.isCancelled {
             return RawParsedPage(id: request.id, status: 0, rows: [], notFound: false, challenge: false, message: "Загрузка отменена")
         }
@@ -107,9 +124,13 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
 
         let deadline = Date().addingTimeInterval(45)
         var sawChallenge = false
-        var stableEmptyPages = 0
+        var previousRows: [RawParsedRow] = []
+        var stableRows = 0
 
         while Date() < deadline {
+            if let error = navigationError {
+                return RawParsedPage(id: request.id, status: 0, rows: [], notFound: false, challenge: false, message: error)
+            }
             if Task.isCancelled {
                 return RawParsedPage(id: request.id, status: 0, rows: [], notFound: false, challenge: false, message: "Загрузка отменена")
             }
@@ -124,7 +145,7 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
 
             let href = probe.href ?? ""
             if href.isEmpty || href == "about:blank" {
-                stableEmptyPages = 0
+                stableRows = 0
                 continue
             }
 
@@ -132,35 +153,34 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
             if probe.looksLikeChallenge || title.localizedCaseInsensitiveContains("verification") {
                 // Сайт выполнил свою проверку и сейчас перезагрузит страницу.
                 sawChallenge = true
-                stableEmptyPages = 0
+                stableRows = 0
                 continue
             }
 
             // Принимаем только DOM той страницы, которую запросили сейчас:
             // это дополнительная защита от устаревшего документа при медленной сети.
             guard isExpectedRoutePage(href, request: request) else {
-                stableEmptyPages = 0
+                stableRows = 0
                 continue
             }
 
             let readyState = probe.readyState ?? "complete"
+            if let error = probe.sourceError, !error.isEmpty {
+                return RawParsedPage(id: request.id, status: 200, rows: [], notFound: false, challenge: false, message: error)
+            }
             if !probe.rows.isEmpty {
-                return RawParsedPage(id: request.id, status: 200, rows: probe.rows, notFound: false, challenge: false, message: nil)
+                stableRows = probe.rows == previousRows ? stableRows + 1 : 0
+                previousRows = probe.rows
+                if stableRows >= 2, readyState == "complete", !view.isLoading {
+                    return RawParsedPage(id: request.id, status: 200, rows: probe.rows, notFound: false, challenge: false, message: nil)
+                }
             }
             if probe.notFound, readyState == "complete" {
                 return RawParsedPage(id: request.id, status: 200, rows: [], notFound: true, challenge: false, message: nil)
             }
 
-            // Страница расписания действительно загрузилась, но поездов нет.
-            // Ждём несколько проверок, чтобы не принять ещё не отрисованную таблицу за пустой результат.
-            if readyState == "complete", title.contains("Расписание"), probe.bodyText.count > 80 {
-                stableEmptyPages += 1
-                if stableEmptyPages >= 4 {
-                    return RawParsedPage(id: request.id, status: 200, rows: [], notFound: true, challenge: false, message: nil)
-                }
-            } else {
-                stableEmptyPages = 0
-            }
+            // Отсутствие знакомой разметки не означает отсутствие поездов.
+            // Только явное сообщение сайта notFound подтверждает пустую выдачу.
         }
 
         if sawChallenge {
@@ -183,30 +203,13 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
     }
 
     private func isExpectedRoutePage(_ href: String, request: RouteFetchRequest) -> Bool {
-        guard let components = URLComponents(string: href),
-              let host = components.host?.lowercased(),
-              host == "pass.rw.by" || host.hasSuffix(".rw.by"),
-              components.path.contains("/route") else {
-            return false
-        }
-        let query = Dictionary(
-            (components.queryItems ?? []).map { ($0.name, $0.value ?? "") },
-            uniquingKeysWith: { _, latest in latest }
-        )
-        let fromCode = query["from_exp"] ?? ""
-        let toCode = query["to_exp"] ?? ""
-        let date = query["date"] ?? ""
-        if !fromCode.isEmpty, fromCode != request.fromExpressCode { return false }
-        if !toCode.isEmpty, toCode != request.toExpressCode { return false }
-        if date == request.dayKey { return true }
-        return fromCode == request.fromExpressCode && toCode == request.toExpressCode
+        RoutePageIdentity.matches(href, request: request)
     }
 
     // MARK: - DOM parser
 
-    /// Выполняется в контексте открытой страницы pass.rw.by и возвращает JSON
-    /// с массивом `rows` в формате `RawParsedRow`.
-    private static let domParserScript = #"""
+    /// Используется и загрузчиком, и регрессионными тестами DOM.
+    static let domParserScript = #"""
     (() => {
       const clean = (v) => String(v == null ? '' : v)
         .replace(/[\u00a0\u202f\u2009]/g, ' ')
@@ -264,7 +267,8 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
       const readPriceElement = (el, fallbackCurrencyEl) => {
         if (!el) return null;
         const attr = el.hasAttribute('data-cost-byn') ? el.getAttribute('data-cost-byn') : null;
-        let price = attr !== null && clean(attr) !== '' ? parseNumber(attr) : null;
+        const bynPrice = attr !== null && clean(attr) !== '' ? parseNumber(attr) : null;
+        let price = bynPrice;
         if (price === null) {
           const costEl = el.querySelector ? el.querySelector('.ticket-cost') : null;
           price = parseNumber(costEl ? costEl.textContent : el.textContent);
@@ -275,7 +279,7 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
         const currencyText = currencyEl && currencyEl.textContent ? currencyEl.textContent : '';
         return {
           price: price,
-          currency: normalizeCurrency(currencyAttr || currencyText)
+          currency: bynPrice !== null ? 'BYN' : normalizeCurrency(currencyText)
         };
       };
 
@@ -426,9 +430,10 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
             quantText = clean(quantSpan ? quantSpan.textContent : '');
             if (!quantText) quantText = clean(quant.textContent);
           }
-          const seatsMatch = quantText.match(/\d+/);
-          const seatsKnown = !!seatsMatch;
-          const seats = seatsKnown ? parseInt(seatsMatch[0], 10) : null;
+          const seatsMatch = quantText.match(/^(\d+)(?:\s*(?:мест[а-я]*|seats?))?$/i);
+          const noSeats = /^(?:мест нет|нет мест|нет|распродано|sold out)$/i.test(quantText);
+          const seatsKnown = !!seatsMatch || noSeats;
+          const seats = seatsMatch ? parseInt(seatsMatch[0], 10) : noSeats ? 0 : null;
           readFarePrices(item).forEach((priceInfo) => {
             fares.push({
               name: name,
@@ -461,7 +466,7 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
               price: price,
               seats: null,
               seatsKnown: false,
-              currency: normalizeCurrency(currencyAttr || (currencyEl ? currencyEl.textContent : ''))
+              currency: primary !== null ? 'BYN' : normalizeCurrency(currencyEl ? currencyEl.textContent : '')
             });
           });
         }
@@ -514,7 +519,9 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
         '#workarea .error_title, #workarea .b-note__text, .b-note .error_title, .sch-table__empty, .sch-table__not-found, [data-empty-state]'
       ));
       const errorText = clean(errorEls.map((el) => el.textContent || '').join(' '));
-      const emptyPattern = /информация о расписании[^.]*недоступна|поездов не найдено|поезда не найдены|по вашему запросу ничего не найдено|маршрут не найден|по вашим параметрам|нет поездов|ничего не найдено|не курсируют/i;
+      const emptyPattern = /поездов не найдено|поезда не найдены|по вашему запросу ничего не найдено|маршрут не найден|нет поездов|ничего не найдено|не курсируют/i;
+      const unavailablePattern = /информация о расписании[^.]*недоступна|сервис временно недоступен|технические работы|произошла ошибка/i;
+      const sourceError = unavailablePattern.test(errorText) ? errorText : null;
       const notFound = rows.length === 0 && (emptyPattern.test(errorText) || emptyPattern.test(bodyText));
       const challengeSelector = !!document.querySelector(
         'script[src*="hg-security"], [id*="hg-security"], [class*="hg-security"], form[action*="security"], #challenge-form'
@@ -535,7 +542,8 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
         bodyText: bodyText.slice(0, 400),
         looksLikeChallenge: looksLikeChallenge,
         href: href,
-        readyState: readyState
+        readyState: readyState,
+        sourceError: sourceError
       });
     })()
     """#
