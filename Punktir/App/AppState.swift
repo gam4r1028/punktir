@@ -239,7 +239,11 @@ final class AppState: ObservableObject {
     }
 
     func hubStations() -> [Station] {
-        RouteSearchService.hubStationIDs.compactMap { station(id: $0) }
+        if let id = activeTrip?.transferStationID, let selected = station(id: id) { return [selected] }
+        // Для других направлений не навязываем Жлобин и Калинковичи.
+        if let trip = activeTrip,
+           Set([trip.originStationID, trip.destinationStationID]) != Set(["svetlogorsk", "gomel"]) { return [] }
+        return RouteSearchService.hubStationIDs.compactMap { station(id: $0) }
     }
 
     var canUndoExpenseDelete: Bool { lastDeletedExpense != nil }
@@ -444,11 +448,12 @@ final class AppState: ObservableObject {
         budget: Double,
         minimumTransferMinutes: Int,
         preferredReturnHour: Int,
-        preferredReturnMinute: Int
+        preferredReturnMinute: Int,
+        transferStationID: String? = nil
     ) -> UUID {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let fallbackTitle = "\(stationName(id: originID)) — \(stationName(id: destinationID))"
-        let trip = Trip(
+        var trip = Trip(
             title: trimmed.isEmpty ? fallbackTitle : trimmed,
             originStationID: originID,
             destinationStationID: destinationID,
@@ -459,6 +464,7 @@ final class AppState: ObservableObject {
             preferredReturnHour: preferredReturnHour,
             preferredReturnMinute: preferredReturnMinute
         )
+        trip.transferStationID = transferStationID
         trips.append(trip)
         activeTripID = trip.id
         selectedTab = .route
@@ -482,7 +488,8 @@ final class AppState: ObservableObject {
         budget: Double,
         minimumTransferMinutes: Int,
         preferredReturnHour: Int,
-        preferredReturnMinute: Int
+        preferredReturnMinute: Int,
+        transferStationID: String? = nil
     ) -> Bool {
         guard let index = trips.firstIndex(where: { $0.id == tripID }) else { return false }
         var trip = trips[index]
@@ -494,6 +501,7 @@ final class AppState: ObservableObject {
         trip.title = trimmed.isEmpty ? "\(stationName(id: originID)) — \(stationName(id: destinationID))" : trimmed
         trip.originStationID = originID
         trip.destinationStationID = destinationID
+        trip.transferStationID = transferStationID
         trip.outboundDate = BelarusTime.startOfDay(outboundDate)
         trip.returnDate = max(trip.outboundDate, BelarusTime.startOfDay(returnDate))
         trip.budgetTotal = max(0, budget)
@@ -1500,6 +1508,13 @@ final class AppState: ObservableObject {
                               esrCode: esr, latitude: 0, longitude: 0, city: name, isCustom: true)
         customStations.append(station)
         persist()
+        Task { [weak self] in
+            guard let coordinate = await MapService.coordinateForStation(named: name),
+                  let self, let index = self.customStations.firstIndex(where: { $0.id == station.id }) else { return }
+            self.customStations[index].latitude = coordinate.latitude
+            self.customStations[index].longitude = coordinate.longitude
+            self.persist()
+        }
         return station
     }
 

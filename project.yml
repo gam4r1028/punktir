@@ -58,6 +58,8 @@ targets:
         buildPhase: resources
       - path: Punktir/Resources/routes.json
         buildPhase: resources
+      - path: Punktir/Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
     info:
       path: Punktir/Resources/Info.plist
       properties:

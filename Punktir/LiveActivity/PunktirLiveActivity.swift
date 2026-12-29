@@ -232,7 +232,15 @@ struct PunktirLiveActivityView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
-            mainContent
+            if context.isStale {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Проверьте этап поездки").font(.headline)
+                    Text("Нажмите, чтобы открыть Пунктир и обновить сопровождение.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            } else {
+                mainContent
+            }
             footer
         }
         .accessibilityElement(children: .contain)

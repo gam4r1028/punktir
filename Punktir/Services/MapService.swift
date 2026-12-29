@@ -24,6 +24,28 @@ struct PlaceSearchResult {
 /// предоставляет, поля остаются пустыми, а интерфейс честно это показывает.
 @MainActor
 final class MapService {
+    /// Используем реальный результат MapKit; при неоднозначном названии
+    /// координаты остаются неизвестными, а не берутся у произвольного города.
+    static func coordinateForStation(named name: String) async -> CLLocationCoordinate2D? {
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = "\(name) железнодорожный вокзал"
+        request.resultTypes = .pointOfInterest
+        guard let response = try? await MKLocalSearch(request: request).start() else { return nil }
+        func normalized(_ value: String) -> String {
+            value.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "ru_RU"))
+                .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined()
+        }
+        let needle = normalized(name)
+        let candidates = response.mapItems.filter { item in
+            let label = normalized(item.name ?? "")
+            let isStation = item.pointOfInterestCategory == .publicTransport
+                || label.contains("вокзал") || label.contains("станция") || label.contains("station")
+            return isStation && needle.count >= 4 && label.contains(needle)
+        }
+        guard candidates.count == 1 else { return nil }
+        return candidates[0].placemark.coordinate
+    }
+
     func search(
         category: PlaceCategory,
         center: CLLocationCoordinate2D,

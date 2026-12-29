@@ -62,7 +62,9 @@ struct JourneyTabView: View {
                     upcomingEventsSection(trip: trip)
                 }.font(.subheadline)
                 timelineSection(trip: trip)
-                liveActivitySection(trip)
+                DisclosureGroup("На экране блокировки") {
+                    liveActivitySection(trip)
+                }.font(.subheadline)
                 #if DEBUG
                 simulatorCard
                 #endif

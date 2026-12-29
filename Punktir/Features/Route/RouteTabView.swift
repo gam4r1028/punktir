@@ -196,6 +196,28 @@ struct RouteTabView: View {
                     }
                 }
             }
+            departures(trip)
+        }
+    }
+
+    private func departures(_ trip: Trip) -> some View {
+        let rows = appState.schedule.segments.filter {
+            $0.fromStationID == trip.originStationID && $0.toStationID == trip.destinationStationID
+                && $0.dayKey == BelarusTime.dayKey(trip.outboundDate)
+        }.sorted { $0.departure < $1.departure }
+        return Group {
+            if !rows.isEmpty {
+                DisclosureGroup("Все прямые поезда туда · \(rows.count)") {
+                    VStack(spacing: 16) {
+                        ForEach(rows) { segment in
+                            VStack(alignment: .leading, spacing: 6) {
+                                SegmentCompactRow(segment: segment, stations: appState.allStations)
+                                Text(segment.availabilitySummary).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }.padding(.top, 14)
+                }.font(.subheadline)
+            }
         }
     }
 

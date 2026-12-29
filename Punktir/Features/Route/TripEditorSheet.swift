@@ -10,10 +10,11 @@ struct TripEditorSheet: View {
     @State private var returnDate: Date
     @State private var sameDay: Bool
     @State private var minimumTransfer: Int
+    @State private var transferID: String?
     @State private var picker: StationField?
 
     private enum StationField: String, Identifiable {
-        case origin, destination
+        case origin, destination, transfer
         var id: String { rawValue }
     }
 
@@ -26,6 +27,7 @@ struct TripEditorSheet: View {
         _returnDate = State(initialValue: trip?.returnDate ?? dates.returnDate)
         _sameDay = State(initialValue: BelarusTime.dayKey(trip?.outboundDate ?? dates.outbound) == BelarusTime.dayKey(trip?.returnDate ?? dates.returnDate))
         _minimumTransfer = State(initialValue: trip?.minimumTransferMinutes ?? settings.minimumTransferMinutes)
+        _transferID = State(initialValue: trip?.transferStationID)
     }
 
     private var trip: Trip? { editingTripID.flatMap { appState.trip(id: $0) } }
@@ -38,7 +40,9 @@ struct TripEditorSheet: View {
                     stationRow("Откуда", id: originID, field: .origin)
                     stationRow("Куда", id: destinationID, field: .destination)
                     Button {
-                        swap(&originID, &destinationID)
+                        let previous = originID
+                        originID = destinationID
+                        destinationID = previous
                     } label: {
                         Label("Поменять местами", systemImage: "arrow.up.arrow.down")
                     }
@@ -57,6 +61,12 @@ struct TripEditorSheet: View {
                 Section {
                     DisclosureGroup("Пересадки") {
                         Stepper("Запас: \(minimumTransfer) мин", value: $minimumTransfer, in: 10...90, step: 5)
+                        Button { picker = .transfer } label: {
+                            LabeledContent("Через", value: transferID.map { appState.stationName(id: $0) } ?? "Выбрать станцию")
+                        }
+                        if transferID != nil {
+                            Button("Убрать станцию пересадки") { transferID = nil }
+                        }
                     }
                 }
                 if locked {
@@ -80,9 +90,12 @@ struct TripEditorSheet: View {
                 }
             }
             .sheet(item: $picker) { field in
-                StationPickerSheet(title: field == .origin ? "Откуда" : "Куда") { station in
-                    if field == .origin { originID = station.id }
-                    else { destinationID = station.id }
+                StationPickerSheet(title: field == .origin ? "Откуда" : field == .destination ? "Куда" : "Пересадка") { station in
+                    switch field {
+                    case .origin: originID = station.id
+                    case .destination: destinationID = station.id
+                    case .transfer: transferID = station.id
+                    }
                 }
                 .environmentObject(appState)
             }
@@ -116,7 +129,8 @@ struct TripEditorSheet: View {
                 budget: trip?.budgetTotal ?? appState.settings.defaultBudget,
                 minimumTransferMinutes: minimumTransfer,
                 preferredReturnHour: trip?.preferredReturnHour ?? appState.settings.preferredReturnHour,
-                preferredReturnMinute: trip?.preferredReturnMinute ?? appState.settings.preferredReturnMinute
+                preferredReturnMinute: trip?.preferredReturnMinute ?? appState.settings.preferredReturnMinute,
+                transferStationID: transferID
             ) else { return }
         } else {
             appState.createTrip(
@@ -124,7 +138,8 @@ struct TripEditorSheet: View {
                 outboundDate: outboundDate, returnDate: back, budget: appState.settings.defaultBudget,
                 minimumTransferMinutes: minimumTransfer,
                 preferredReturnHour: appState.settings.preferredReturnHour,
-                preferredReturnMinute: appState.settings.preferredReturnMinute
+                preferredReturnMinute: appState.settings.preferredReturnMinute,
+                transferStationID: transferID
             )
         }
         Haptics.notify(enabled: appState.settings.hapticsEnabled, type: .success)
