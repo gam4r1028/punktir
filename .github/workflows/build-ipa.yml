@@ -160,7 +160,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build
-          SIM_UDID="$(python3 scripts/select_simulator.py)"
+          SIM_UDID="$(python3 scripts/select_simulator.py --device "iPhone 13")"
           echo "Симулятор: $SIM_UDID"
           xcodebuild test \
             -project Punktir.xcodeproj \
