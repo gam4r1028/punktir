@@ -129,7 +129,11 @@ final class AppState: ObservableObject {
             loadError = error.localizedDescription
         }
 
-        self.trips = loaded.trips
+        self.trips = loaded.trips.map { trip in
+            var copy = trip
+            copy.selectedRoute = trip.selectedRoute.map(SelectedRouteReconciler.cached)
+            return copy
+        }
         self.activeTripID = loaded.activeTripID ?? loaded.trips.first?.id
         self.settings = loaded.settings
         self.customStations = loaded.customStations
@@ -971,15 +975,27 @@ final class AppState: ObservableObject {
             )
             let outcome = ScheduleMerger.merge(previous: schedule, result: result)
             schedule = outcome.snapshot
+            for index in trips.indices {
+                guard let route = trips[index].selectedRoute else { continue }
+                let revision = SelectedRouteReconciler.reconcile(route, with: result,
+                    minimumTransferMinutes: trips[index].minimumTransferMinutes)
+                trips[index].selectedRoute = revision.route
+                trips[index].scheduleWarning = revision.warning
+            }
             updateHistory.insert(outcome.record, at: 0)
             if updateHistory.count > 20 { updateHistory = Array(updateHistory.prefix(20)) }
             refreshBanner = outcome.bannerText
             persist()
             reconcilePhases()
+            await scheduleNotifications(requestPermission: false)
+            await syncLiveActivity()
             if userInitiated { showToast(outcome.bannerText, icon: "arrow.triangle.2.circlepath.circle.fill") }
         } catch {
             let message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             scheduleRefreshError = message
+            if let index = activeTripIndex, let route = trips[index].selectedRoute {
+                trips[index].selectedRoute = SelectedRouteReconciler.cached(route)
+            }
             var previous = schedule
             if previous.status == .live {
                 previous.status = .cached

@@ -48,28 +48,32 @@ struct SettingsView: View {
                     }
 
                     AppearanceSettingsSection()
-                    BatterySettingsSection()
-                    TripDefaultsSettingsSection()
-                    GPSSettingsSection()
-                    LiveActivitySettingsSection()
-                    NotificationsSettingsSection {
-                        activeAlert = .notificationDenied
+                    DisclosureGroup("Уведомления и экран блокировки") {
+                        NotificationsSettingsSection { activeAlert = .notificationDenied }
+                        LiveActivitySettingsSection()
                     }
-                    MapSettingsSection()
-                    ScheduleSettingsSection {
-                        activeAlert = .resetSchedule
+                    DisclosureGroup("Геолокация и карта") {
+                        GPSSettingsSection()
+                        MapSettingsSection()
                     }
-                    StationsSettingsSection(
-                        onAdd: { stationEditorTarget = StationEditorTarget(station: nil) },
-                        onEdit: { station in stationEditorTarget = StationEditorTarget(station: station) },
-                        onShowOnMap: { station in showOnMap(station) },
-                        onDelete: { station in activeAlert = .deleteStation(station) }
-                    )
-                    BackupSettingsSection(
-                        onImport: { url in activeAlert = .importBackup(url) },
-                        onResetAll: { activeAlert = .resetAll }
-                    )
-                    AboutSettingsSection()
+                    DisclosureGroup("Параметры поездок") {
+                        TripDefaultsSettingsSection()
+                        BatterySettingsSection()
+                    }
+                    DisclosureGroup("Данные и сохранение") {
+                        ScheduleSettingsSection { activeAlert = .resetSchedule }
+                        StationsSettingsSection(
+                            onAdd: { stationEditorTarget = StationEditorTarget(station: nil) },
+                            onEdit: { station in stationEditorTarget = StationEditorTarget(station: station) },
+                            onShowOnMap: { station in showOnMap(station) },
+                            onDelete: { station in activeAlert = .deleteStation(station) }
+                        )
+                        BackupSettingsSection(
+                            onImport: { url in activeAlert = .importBackup(url) },
+                            onResetAll: { activeAlert = .resetAll }
+                        )
+                    }
+                    DisclosureGroup("О Пунктире") { AboutSettingsSection() }
                 }
                 .padding(.horizontal, 18)
                 .padding(.top, 12)

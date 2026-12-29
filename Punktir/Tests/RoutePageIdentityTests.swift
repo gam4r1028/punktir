@@ -29,4 +29,25 @@ final class RoutePageIdentityTests: XCTestCase {
         XCTAssertThrowsError(try BelZhDParser.segments(from: makeRawPage(rows: []), request: makeFetchRequest()))
         XCTAssertNoThrow(try BelZhDParser.segments(from: makeRawPage(rows: [], notFound: true), request: makeFetchRequest()))
     }
+
+    func testActivityBecomesStaleExactlyWhenDepartureWarningChanges() {
+        let route = makeDirectRoute()
+        let trip = makeTrip(route: route, ticketPurchased: true, phase: .preparation)
+        let now = route.outboundDeparture.addingTimeInterval(-65 * 60)
+        XCTAssertEqual(TripActivityContentBuilder.staleDate(for: trip, now: now),
+                       route.outboundDeparture.addingTimeInterval(-60 * 60))
+    }
+
+    func testAnArbitraryStationCanBeUsedAsATransferHub() {
+        let first = makeSegment(id: "a", number: "1", from: "alpha", to: "new-hub",
+                                dayKey: "2026-12-30", departureHour: 8, departureMinute: 0,
+                                durationMinutes: 45)
+        let second = makeSegment(id: "b", number: "2", from: "new-hub", to: "omega",
+                                 dayKey: "2026-12-30", departureHour: 9, departureMinute: 15,
+                                 durationMinutes: 60)
+        let legs = RouteSearchService.buildLegs(segments: [first, second], origin: "alpha", destination: "omega",
+                                               dayKey: "2026-12-30", hub: .any, minTransferMinutes: 20)
+        XCTAssertEqual(legs.count, 1)
+        XCTAssertEqual(legs.first?.map(\.id), ["a", "b"])
+    }
 }

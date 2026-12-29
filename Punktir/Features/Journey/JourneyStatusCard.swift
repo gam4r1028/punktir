@@ -22,6 +22,10 @@ struct JourneyStatusCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
+            if let warning = trip.scheduleWarning {
+                Label(warning, systemImage: "exclamationmark.triangle")
+                    .font(.footnote).foregroundStyle(Theme.warning)
+            }
             HStack {
                 Label(state.headline, systemImage: state.phaseSymbol)
                     .font(.headline).foregroundStyle(tint)

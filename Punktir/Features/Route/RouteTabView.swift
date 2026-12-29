@@ -141,6 +141,9 @@ struct RouteTabView: View {
             }.font(.subheadline.weight(.semibold))
             Text("\(DateFormatters.time.string(from: route.outboundDeparture)) — \(DateFormatters.time.string(from: route.returnArrival))")
                 .font(.system(.title, design: .rounded, weight: .semibold)).monospacedDigit()
+            if let warning = trip.scheduleWarning {
+                Text(warning).font(.footnote).foregroundStyle(Theme.warning)
+            }
             if trip.ticketPurchased {
                 Button { appState.selectedTab = .journey } label: {
                     Label("Открыть сопровождение", systemImage: "arrow.right")
@@ -213,6 +216,12 @@ struct RouteTabView: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 SegmentCompactRow(segment: segment, stations: appState.allStations)
                                 Text(segment.availabilitySummary).font(.caption).foregroundStyle(.secondary)
+                                ForEach(segment.fares) { fare in
+                                    if let price = fare.price {
+                                        Text("\(fare.name) · \(Money.format(price, currency: false)) \(fare.currency) · \(fare.seatsDescription)")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
                             }
                         }
                     }.padding(.top, 14)

@@ -56,6 +56,18 @@ test('explicit zero seats is different from unknown', () => {
   assert.equal(fare.seatsKnown, true);
 });
 
+test('sold out text is confirmed zero, never unreported availability', () => {
+  const fare = parse(row({ seats: 'Мест нет' })).rows[0].fares[0];
+  assert.equal(fare.seats, 0);
+  assert.equal(fare.seatsKnown, true);
+});
+
+test('a source outage must not clear the cached schedule as empty', () => {
+  const result = parse('<div id="workarea"><div class="error_title">Информация о расписании недоступна</div></div>');
+  assert.equal(result.notFound, false);
+  assert.match(result.sourceError, /недоступна/);
+});
+
 test('unrecognised markup is not an empty schedule', () => {
   const result = parse('<title>Расписание поездов</title><p>Обновлённая таблица</p>');
   assert.equal(result.notFound, false);

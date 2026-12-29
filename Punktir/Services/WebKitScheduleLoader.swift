@@ -29,6 +29,7 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
         var looksLikeChallenge: Bool
         var href: String?
         var readyState: String?
+        var sourceError: String?
     }
 
     func fetchRoutePages(_ requests: [RouteFetchRequest]) async throws -> [RawParsedPage] {
@@ -148,6 +149,9 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
             }
 
             let readyState = probe.readyState ?? "complete"
+            if let error = probe.sourceError, !error.isEmpty {
+                return RawParsedPage(id: request.id, status: 200, rows: [], notFound: false, challenge: false, message: error)
+            }
             if !probe.rows.isEmpty {
                 stableRows = probe.rows == previousRows ? stableRows + 1 : 0
                 previousRows = probe.rows
@@ -410,8 +414,9 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
             if (!quantText) quantText = clean(quant.textContent);
           }
           const seatsMatch = quantText.match(/^(\d+)(?:\s*(?:мест[а-я]*|seats?))?$/i);
-          const seatsKnown = !!seatsMatch;
-          const seats = seatsKnown ? parseInt(seatsMatch[0], 10) : null;
+          const noSeats = /^(?:мест нет|нет мест|нет|распродано|sold out)$/i.test(quantText);
+          const seatsKnown = !!seatsMatch || noSeats;
+          const seats = seatsMatch ? parseInt(seatsMatch[0], 10) : noSeats ? 0 : null;
           readFarePrices(item).forEach((priceInfo) => {
             fares.push({
               name: name,
@@ -497,7 +502,9 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
         '#workarea .error_title, #workarea .b-note__text, .b-note .error_title, .sch-table__empty, .sch-table__not-found, [data-empty-state]'
       ));
       const errorText = clean(errorEls.map((el) => el.textContent || '').join(' '));
-      const emptyPattern = /информация о расписании[^.]*недоступна|поездов не найдено|поезда не найдены|по вашему запросу ничего не найдено|маршрут не найден|по вашим параметрам|нет поездов|ничего не найдено|не курсируют/i;
+      const emptyPattern = /поездов не найдено|поезда не найдены|по вашему запросу ничего не найдено|маршрут не найден|нет поездов|ничего не найдено|не курсируют/i;
+      const unavailablePattern = /информация о расписании[^.]*недоступна|сервис временно недоступен|технические работы|произошла ошибка/i;
+      const sourceError = unavailablePattern.test(errorText) ? errorText : null;
       const notFound = rows.length === 0 && (emptyPattern.test(errorText) || emptyPattern.test(bodyText));
       const challengeSelector = !!document.querySelector(
         'script[src*="hg-security"], [id*="hg-security"], [class*="hg-security"], form[action*="security"], #challenge-form'
@@ -519,6 +526,7 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
         looksLikeChallenge: looksLikeChallenge,
         href: href,
         readyState: readyState
+        ,sourceError: sourceError
       });
     })()
     """#
