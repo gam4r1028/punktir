@@ -267,7 +267,8 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading, WKNavigationDele
       const readPriceElement = (el, fallbackCurrencyEl) => {
         if (!el) return null;
         const attr = el.hasAttribute('data-cost-byn') ? el.getAttribute('data-cost-byn') : null;
-        let price = attr !== null && clean(attr) !== '' ? parseNumber(attr) : null;
+        const bynPrice = attr !== null && clean(attr) !== '' ? parseNumber(attr) : null;
+        let price = bynPrice;
         if (price === null) {
           const costEl = el.querySelector ? el.querySelector('.ticket-cost') : null;
           price = parseNumber(costEl ? costEl.textContent : el.textContent);
@@ -278,7 +279,7 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading, WKNavigationDele
         const currencyText = currencyEl && currencyEl.textContent ? currencyEl.textContent : '';
         return {
           price: price,
-          currency: normalizeCurrency(currencyAttr || currencyText)
+          currency: bynPrice !== null ? 'BYN' : normalizeCurrency(currencyText)
         };
       };
 
@@ -465,7 +466,7 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading, WKNavigationDele
               price: price,
               seats: null,
               seatsKnown: false,
-              currency: normalizeCurrency(currencyAttr || (currencyEl ? currencyEl.textContent : ''))
+              currency: primary !== null ? 'BYN' : normalizeCurrency(currencyEl ? currencyEl.textContent : '')
             });
           });
         }

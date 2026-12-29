@@ -73,4 +73,12 @@ final class PunktirUITests: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
     }
+
+    func testFreshInstallDoesNotOfferUnverifiedLegacyTrains() {
+        let app = launchApp()
+        XCTAssertTrue(app.buttons["route.refresh"].waitForExistence(timeout: 30))
+        let legacyOptions = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "route.option."))
+        XCTAssertEqual(legacyOptions.count, 0)
+        XCTAssertTrue(app.staticTexts["Пока нет подходящих вариантов"].exists)
+    }
 }

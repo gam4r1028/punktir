@@ -42,6 +42,11 @@ test('prices with a decimal comma and real seats stay separate', () => {
   assert.equal(fare.seatsKnown, true);
 });
 
+test('data-cost-byn is BYN even when the visible currency label is localised', () => {
+  const html = row().replace('data-cost-byn="14,79"', 'data-cost-byn="14,79" data-currency-byn="бел. руб."');
+  assert.equal(parse(html).rows[0].fares[0].currency, 'BYN');
+});
+
 test('a class number or arbitrary text never becomes a seat count', () => {
   for (const seats of ['2С', 'Вагон 12', 'Нет данных', '—', '']) {
     const fare = parse(row({ seats })).rows[0].fares[0];
