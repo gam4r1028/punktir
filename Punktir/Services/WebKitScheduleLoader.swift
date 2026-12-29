@@ -17,9 +17,18 @@ protocol ScheduleWebLoading: AnyObject {
 /// признак `challenge`, а приложение предлагает повторить позже или
 /// импортировать снимок расписания.
 @MainActor
-final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
+final class WebKitScheduleLoader: NSObject, ScheduleWebLoading, WKNavigationDelegate {
     private var webView: WKWebView?
     private var hostView: UIView?
+    private var navigationError: String?
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if (error as NSError).code != NSURLErrorCancelled { navigationError = error.localizedDescription }
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if (error as NSError).code != NSURLErrorCancelled { navigationError = error.localizedDescription }
+    }
 
     private struct DOMProbe: Decodable {
         var rows: [RawParsedRow]
@@ -42,7 +51,7 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
             pages.append(page)
             // Проверка доступа общая для сайта. Не держим пользователя ещё
             // несколько минут в очереди одинаковых неуспешных запросов.
-            if page.challenge == true { break }
+            if page.challenge == true || page.status == 0 { break }
         }
         if !pages.isEmpty, pages.allSatisfy({ $0.challenge == true }) {
             throw BelZhDError.verificationRequired
@@ -68,6 +77,7 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
         configuration.websiteDataStore = .default()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         let view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: configuration)
+        view.navigationDelegate = self
         view.isUserInteractionEnabled = false
         view.alpha = 0.01
         view.backgroundColor = .clear
@@ -75,7 +85,9 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
 
         if let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first,
            let host = scene.windows.first(where: \.isKeyWindow) ?? scene.windows.first {
-            view.frame = CGRect(x: -4, y: -4, width: 1, height: 1)
+            // Сохраняем нормальный мобильный viewport: ширина 1px меняет
+            // адаптивную разметку и может скрывать тарифы ещё до разбора DOM.
+            view.frame = CGRect(x: -1000, y: -1000, width: 390, height: 844)
             host.addSubview(view)
             hostView = host
         }
@@ -100,6 +112,7 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
         // предыдущего документа первая проверка DOM могла прочитать ещё старую
         // страницу (другие станции/дату) и принять её за результат нового запроса.
         await resetDocument(in: view)
+        navigationError = nil
         if Task.isCancelled {
             return RawParsedPage(id: request.id, status: 0, rows: [], notFound: false, challenge: false, message: "Загрузка отменена")
         }
@@ -115,6 +128,9 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
         var stableRows = 0
 
         while Date() < deadline {
+            if let error = navigationError {
+                return RawParsedPage(id: request.id, status: 0, rows: [], notFound: false, challenge: false, message: error)
+            }
             if Task.isCancelled {
                 return RawParsedPage(id: request.id, status: 0, rows: [], notFound: false, challenge: false, message: "Загрузка отменена")
             }
@@ -525,8 +541,8 @@ final class WebKitScheduleLoader: NSObject, ScheduleWebLoading {
         bodyText: bodyText.slice(0, 400),
         looksLikeChallenge: looksLikeChallenge,
         href: href,
-        readyState: readyState
-        ,sourceError: sourceError
+        readyState: readyState,
+        sourceError: sourceError
       });
     })()
     """#

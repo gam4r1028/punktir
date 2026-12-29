@@ -977,10 +977,18 @@ final class AppState: ObservableObject {
             schedule = outcome.snapshot
             for index in trips.indices {
                 guard let route = trips[index].selectedRoute else { continue }
+                let keys = Set(route.allSegments.map {
+                    SchedulePairKey(fromStationID: $0.fromStationID, toStationID: $0.toStationID, dayKey: $0.dayKey)
+                })
+                guard !keys.isDisjoint(with: result.attemptedPairKeys) else { continue }
                 let revision = SelectedRouteReconciler.reconcile(route, with: result,
                     minimumTransferMinutes: trips[index].minimumTransferMinutes)
                 trips[index].selectedRoute = revision.route
-                trips[index].scheduleWarning = revision.warning
+                if keys.isSubset(of: result.successfulPairKeys) {
+                    trips[index].scheduleWarning = revision.warning
+                } else {
+                    trips[index].scheduleWarning = revision.warning ?? trips[index].scheduleWarning
+                }
             }
             updateHistory.insert(outcome.record, at: 0)
             if updateHistory.count > 20 { updateHistory = Array(updateHistory.prefix(20)) }
@@ -1634,7 +1642,11 @@ final class AppState: ObservableObject {
             let hadTrips = !trips.isEmpty
 
             isRestoring = true
-            trips = decoded.trips
+            trips = decoded.trips.map { trip in
+                var copy = trip
+                copy.selectedRoute = trip.selectedRoute.map(SelectedRouteReconciler.cached)
+                return copy
+            }
             activeTripID = activeID
             settings = decoded.settings
             customStations = decoded.customStations
