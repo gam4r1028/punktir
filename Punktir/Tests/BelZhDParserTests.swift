@@ -250,11 +250,11 @@ final class BelZhDParserTests: XCTestCase {
         XCTAssertEqual(segment.fares.count, 2)
         XCTAssertFalse(segment.fares[0].seatsKnown)
         XCTAssertNil(segment.fares[0].seats)
-        XCTAssertTrue(segment.fares[1].seatsKnown)
-        XCTAssertEqual(segment.fares[1].seats, 0)
+        XCTAssertFalse(segment.fares[1].seatsKnown)
+        XCTAssertNil(segment.fares[1].seats)
         XCTAssertFalse(segment.hasConfirmedSeats)
-        XCTAssertTrue(segment.seatsAreReported)
-        XCTAssertFalse(segment.isAvailableForSale)
+        XCTAssertFalse(segment.seatsAreReported)
+        XCTAssertTrue(segment.isAvailableForSale)
     }
 
     func testOvernightArrivalIsComputedFromDuration() throws {

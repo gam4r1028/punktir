@@ -53,13 +53,19 @@ struct JourneyTabView: View {
                     let phase = JourneyEngine.phase(for: trip, now: now)
                     VStack(alignment: .leading, spacing: 16) {
                         phaseHero(trip: trip, phase: phase, now: now)
-                        gpsCard(trip: trip, phase: phase, now: now)
+                        DisclosureGroup("Геолокация") {
+                            gpsCard(trip: trip, phase: phase, now: now)
+                        }.font(.subheadline)
                     }
                 }
-                upcomingEventsSection(trip: trip)
+                DisclosureGroup("Ближайшие напоминания") {
+                    upcomingEventsSection(trip: trip)
+                }.font(.subheadline)
                 timelineSection(trip: trip)
                 liveActivitySection(trip)
+                #if DEBUG
                 simulatorCard
+                #endif
             }
             .padding(.horizontal, 18)
             .padding(.top, 14)
@@ -100,116 +106,16 @@ struct JourneyTabView: View {
     // MARK: - Phase hero
 
     private func phaseHero(trip: Trip, phase: TripPhase, now: Date) -> some View {
-        let route = trip.selectedRoute
-        let event = JourneyEngine.nextEvent(for: trip, stations: appState.allStations, phase: phase, now: now)
-        let progress = overallProgress(route: route, phase: phase, now: now)
-        let action = JourneyEngine.primaryAction(for: trip, phase: phase)
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 10) {
-                HStack(spacing: 10) {
-                    Image(systemName: phase.icon)
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 46, height: 46)
-                        .background(Color.white.opacity(0.16), in: Circle())
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("ТЕКУЩИЙ ЭТАП")
-                            .font(.system(size: 11, weight: .bold, design: .rounded))
-                            .tracking(1.1)
-                            .foregroundStyle(.white.opacity(0.72))
-                        Text(phase.title)
-                            .font(.system(.title2, design: .rounded, weight: .heavy))
-                            .foregroundStyle(.white)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("journey.phaseTitle")
-                    }
+        VStack(spacing: 16) {
+            JourneyStatusCard(trip: trip, now: now)
+            if let action = JourneyEngine.primaryAction(for: trip, phase: phase) {
+                Button { handlePrimary(action) } label: {
+                    Label(action.title, systemImage: action.icon).frame(maxWidth: .infinity)
                 }
-                Spacer(minLength: 6)
-                Text("\(Int((progress * 100).rounded()))%")
-                    .font(.system(.headline, design: .rounded, weight: .heavy))
-                    .foregroundStyle(.white)
-                    .monospacedDigit()
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Color.white.opacity(0.15), in: Capsule())
-            }
-
-            Text(phase.explanatoryText)
-                .font(.footnote)
-                .foregroundStyle(.white.opacity(0.86))
-                .fixedSize(horizontal: false, vertical: true)
-
-            VStack(alignment: .leading, spacing: 6) {
-                if let event {
-                    Text("ДАЛЕЕ · \(event.title.uppercased())")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .tracking(0.8)
-                        .foregroundStyle(.white.opacity(0.72))
-                        .fixedSize(horizontal: false, vertical: true)
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(CountdownFormat.text(until: event.date, now: now))
-                            .font(.system(.title, design: .rounded, weight: .heavy))
-                            .foregroundStyle(.white)
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .accessibilityIdentifier("journey.countdown")
-                        Text(DateFormatters.dateTime.string(from: event.date))
-                            .font(.system(.subheadline, design: .rounded, weight: .semibold))
-                            .foregroundStyle(.white.opacity(0.82))
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
-                    }
-                } else {
-                    Text(phase == .completed ? "Поездка завершена и добавлена в архив" : "Ближайших событий по расписанию нет")
-                        .font(.system(.headline, design: .rounded, weight: .bold))
-                        .foregroundStyle(.white)
-                }
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Text("Общий прогресс поездки")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.8))
-                    Spacer(minLength: 4)
-                    Text(trip.title)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.8))
-                        .lineLimit(1)
-                }
-                HeroProgressBar(value: progress)
-            }
-
-            if let action {
-                Button {
-                    handlePrimary(action)
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: action.icon)
-                        Text(action.title)
-                    }
-                    .font(.system(.headline, design: .rounded, weight: .bold))
-                    .foregroundStyle(Theme.accentDeep)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .background(Color.white, in: Capsule())
-                }
-                .buttonStyle(.plain)
+                .prominentAction()
                 .accessibilityIdentifier("journey.primaryAction")
             }
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
-        }
-        .shadow(color: Theme.accent.opacity(0.25), radius: 20, y: 10)
     }
 
     private func handlePrimary(_ action: JourneyAction) {

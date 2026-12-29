@@ -102,85 +102,17 @@ struct CompanionTabView: View {
     // MARK: - Hero
 
     private func heroCard(_ trip: Trip) -> some View {
-        let budget = BudgetService.summary(for: trip)
-        let stats = SummaryTextBuilder.stats(for: trip)
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("КОМПАНЬОН В ПОЕЗДКЕ")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .tracking(1.1)
-                        .foregroundStyle(.white.opacity(0.72))
-                    Text(trip.title)
-                        .font(.system(.title2, design: .rounded, weight: .heavy))
-                        .foregroundStyle(.white)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("companion.tripTitle")
-                    Text("\(trip.phase.title) · \(DateFormatters.dayWithWeekday.string(from: trip.outboundDate)) — \(DateFormatters.dayWithWeekday.string(from: trip.returnDate))")
-                        .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.82))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 6)
-                heroIconButton("gearshape.fill", label: "Настройки", identifier: "companion.openSettings") {
-                    showSettings = true
-                }
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Компаньон").font(.largeTitle.weight(.bold))
+                Text(trip.title).font(.subheadline).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("companion.tripTitle")
             }
-
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    heroPill(icon: "banknote.fill", text: budget.isOverBudget ? "Перерасход \(Money.format(-budget.available))" : "Свободно \(Money.format(budget.available))")
-                    heroPill(icon: "cart.fill", text: "Потрачено \(Money.format(budget.spent))")
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    heroPill(icon: "banknote.fill", text: budget.isOverBudget ? "Перерасход \(Money.format(-budget.available))" : "Свободно \(Money.format(budget.available))")
-                    heroPill(icon: "cart.fill", text: "Потрачено \(Money.format(budget.spent))")
-                }
-            }
-
-            FlowLayout(spacing: 8) {
-                heroPill(icon: "gift.fill", text: "Подарки \(stats.giftsBought)/\(stats.giftsTotal)")
-                heroPill(icon: "checklist", text: "Сборы \(stats.checklistDone)/\(stats.checklistTotal)")
-                heroPill(icon: "book.fill", text: "Дневник \(stats.diaryCount)")
-            }
-
-            HairlineDivider()
-                .background(Color.white.opacity(0.18))
-
-            ShareLink(item: SummaryTextBuilder.text(for: trip, stations: appState.allStations)) {
-                HStack(spacing: 6) {
-                    Image(systemName: "square.and.arrow.up")
-                        .font(.footnote.weight(.bold))
-                    Text("Отправить сводку близким")
-                        .font(.system(.footnote, design: .rounded, weight: .bold))
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 11)
-                .padding(.horizontal, 10)
-                .background(Color.white.opacity(0.16), in: Capsule())
-                .overlay(Capsule().strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("companion.share")
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            LinearGradient(
-                colors: [Theme.violet, Theme.accent, Theme.cyan],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            ),
-            in: RoundedRectangle(cornerRadius: 28, style: .continuous)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
-        }
-        .shadow(color: Theme.violet.opacity(0.28), radius: 20, y: 10)
+            Spacer()
+            CircleIconButton(systemName: "gearshape", accessibilityLabel: "Настройки") {
+                showSettings = true
+            }.accessibilityIdentifier("companion.openSettings")
+        }.padding(.vertical, 12)
     }
 
     private func heroPill(icon: String, text: String) -> some View {

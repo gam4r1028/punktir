@@ -290,7 +290,7 @@ struct CardShell<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(padding)
-        .glassSurface(cornerRadius: cornerRadius, tint: tint)
+        .background(Theme.surfaceStrong, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
     }
 }
 

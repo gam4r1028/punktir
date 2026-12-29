@@ -32,3 +32,5 @@ __pycache__/
 # Windows
 Thumbs.db
 desktop.ini
+node_modules/
+old_promt.txt

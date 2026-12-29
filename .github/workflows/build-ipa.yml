@@ -2,7 +2,7 @@ name: Build IPA
 
 on:
   push:
-    branches: [main]
+    branches: [main, "codex/**"]
     tags: ["v*"]
   pull_request:
     branches: [main]
@@ -26,6 +26,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  dom-tests:
+    name: DOM parser regressions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+
   # -------------------------------------------------------------------------
   # Unit-тесты — обязательный гейт для сборки архива.
   # -------------------------------------------------------------------------
@@ -101,7 +113,6 @@ jobs:
     name: UI smoke tests (PunktirUITests)
     runs-on: macos-26
     timeout-minutes: 60
-    continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -160,6 +171,18 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+      - name: Export screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path build/UITests.xcresult --output-path build/screenshots
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: iphone-screenshots
+          path: build/screenshots
+          if-no-files-found: ignore
+
   # -------------------------------------------------------------------------
   # Определение режима подписи по секретам (без выполнения на раннере macOS).
   #   asc    — App Store Connect API key (автоматическая подпись)
@@ -206,7 +229,7 @@ jobs:
   # -------------------------------------------------------------------------
   unsigned-ipa:
     name: Unsigned IPA
-    needs: unit-tests
+    needs: [unit-tests, ui-tests, dom-tests]
     runs-on: macos-26
     timeout-minutes: 60
     permissions:

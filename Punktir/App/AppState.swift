@@ -157,6 +157,11 @@ final class AppState: ObservableObject {
         self.storageErrorMessage = loadError
         self.isRestoring = false
 
+        notificationService.onOpenTrip = { [weak self] id in
+            guard let url = URL(string: "punktir://trip/\(id.uuidString)") else { return }
+            self?.handleIncomingURL(url)
+        }
+
         gps.$state
             .receive(on: RunLoop.main)
             .sink { [weak self] state in
@@ -422,8 +427,9 @@ final class AppState: ObservableObject {
         configureGPS()
         restartAutoRefreshTimer()
         Task {
-            if notificationsEnabled { await scheduleNotifications(requestPermission: true) }
-            else { await scheduleNotifications(requestPermission: false) }
+            // Системный запрос появится при подтверждении билетов, когда есть
+            // конкретные события поездки, а не на приветственном экране.
+            await scheduleNotifications(requestPermission: false)
             await syncLiveActivity()
         }
     }
@@ -882,7 +888,10 @@ final class AppState: ObservableObject {
         )
         notificationStatus = status
         let allowed = status == .authorized || status == .provisional || status == .ephemeral
-        plannedNotificationsCount = (settings.notificationsEnabled && allowed) ? planned.count : 0
+        plannedNotificationsCount = (settings.notificationsEnabled && allowed) ? notificationService.scheduledCount : 0
+        if requestPermission, let error = notificationService.schedulingError {
+            showToast(error, icon: "bell.slash")
+        }
     }
 
     func plannedNotificationPreview() -> [PlannedNotification] {
@@ -1482,6 +1491,17 @@ final class AppState: ObservableObject {
     }
 
     // MARK: - Custom stations
+
+    /// Коды приходят только из выбранной пользователем станции официальной формы.
+    /// Неизвестные координаты сохраняются как 0,0 и не используются как GPS-точка.
+    func rememberOfficialStation(name: String, code: String, esr: String?) -> Station {
+        if let existing = allStations.first(where: { $0.expressCode == code }) { return existing }
+        let station = Station(id: "rw-\(code)", name: name, expressCode: code,
+                              esrCode: esr, latitude: 0, longitude: 0, city: name, isCustom: true)
+        customStations.append(station)
+        persist()
+        return station
+    }
 
     func addCustomStation(from draft: StationDraft) -> Result<Station, StationValidationError> {
         switch draft.validate() {
