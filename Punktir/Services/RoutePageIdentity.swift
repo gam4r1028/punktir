@@ -11,8 +11,13 @@ enum RoutePageIdentity {
             let values = items.filter { $0.name == key }
             return values.count == 1 ? values[0].value : nil
         }
-        return single("from_exp") == request.fromExpressCode
-            && single("to_exp") == request.toExpressCode
+        func matchesCode(prefix: String, express: String, esr: String?) -> Bool {
+            if !express.isEmpty { return single(prefix + "_exp") == express }
+            guard let esr, !esr.isEmpty else { return false }
+            return single(prefix + "_esr") == esr
+        }
+        return matchesCode(prefix: "from", express: request.fromExpressCode, esr: request.fromESRCode)
+            && matchesCode(prefix: "to", express: request.toExpressCode, esr: request.toESRCode)
             && single("date") == request.dayKey
     }
 }

@@ -10,6 +10,9 @@ struct StationPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var showOfficialSearch = false
+    @State private var suggestions: [StationSuggestion] = []
+    @State private var isSearching = false
+    @State private var searchError: String?
 
     private var stations: [Station] {
         appState.allStations.filter {
@@ -33,18 +36,44 @@ struct StationPickerSheet: View {
                         }
                     }
                 }
+                if query.trimmingCharacters(in: .whitespacesAndNewlines).count >= 3 {
+                    Section("На БЖД") {
+                        if isSearching { ProgressView("Ищем станции…") }
+                        ForEach(suggestions) { suggestion in
+                            Button {
+                                let station = appState.rememberOfficialStation(name: suggestion.name,
+                                    code: suggestion.expressCode, esr: suggestion.esrCode)
+                                onSelect(station)
+                                dismiss()
+                            } label: {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    Text(suggestion.name).foregroundStyle(Theme.textPrimary)
+                                    if !suggestion.region.isEmpty {
+                                        Text(suggestion.region).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }.padding(.vertical, 4)
+                            }
+                        }
+                        if let searchError {
+                            Text(searchError).font(.footnote).foregroundStyle(.secondary)
+                        } else if !isSearching, suggestions.isEmpty {
+                            Text("Станций не найдено").foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 Section {
                     Button {
                         showOfficialSearch = true
                     } label: {
-                        Label("Найти другую станцию на БЖД", systemImage: "magnifyingglass")
+                        Label("Открыть поиск на сайте БЖД", systemImage: "safari")
                     }
                     .accessibilityIdentifier("station.searchOfficial")
                 } footer: {
-                    Text("Выберите станцию в поле «Откуда» на сайте. Пунктир сохранит её для следующих поездок.")
+                    Text(query.count < 3 ? "Введите хотя бы три буквы для поиска всех станций БЖД." : "Если поиск не отвечает, выберите станцию в поле «Откуда» на сайте.")
                 }
             }
             .searchable(text: $query, prompt: "Название станции")
+            .task(id: query) { await search(query) }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -59,6 +88,24 @@ struct StationPickerSheet: View {
                     dismiss()
                 }
             }
+        }
+    }
+
+    private func search(_ text: String) async {
+        suggestions = []
+        searchError = nil
+        let term = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard term.count >= 3 else { isSearching = false; return }
+        isSearching = true
+        defer { if !Task.isCancelled { isSearching = false } }
+        do {
+            try await Task.sleep(nanoseconds: 400_000_000)
+            let result = try await StationLookupService.search(term)
+            guard !Task.isCancelled else { return }
+            suggestions = result
+        } catch {
+            guard !Task.isCancelled else { return }
+            searchError = "БЖД сейчас не отвечает. Сохранённые станции доступны без сети."
         }
     }
 }
@@ -98,7 +145,12 @@ private final class OfficialStationSession: NSObject, ObservableObject, WKNaviga
         let script = #"""
         (() => {
           const forms = Array.from(document.forms);
-          const form = forms.find(f => f.querySelector('[name="from_exp"]'));
+          const candidates = forms.filter(f => f.querySelector('[name="from_exp"]'));
+          const form = candidates.find(f => {
+            const input = f.querySelector('[name="from"]');
+            return input && input.getBoundingClientRect().width > 0 &&
+              (f.querySelector('[name="from_exp"]')?.value || f.querySelector('[name="from_esr"]')?.value);
+          }) || candidates.find(f => f.querySelector('[name="from_exp"]')?.value || f.querySelector('[name="from_esr"]')?.value);
           const value = name => form?.querySelector('[name="' + name + '"]')?.value?.trim() || '';
           const query = new URL(location.href).searchParams;
           return {
@@ -110,7 +162,9 @@ private final class OfficialStationSession: NSObject, ObservableObject, WKNaviga
         """#
         guard let value = try? await webView.evaluateJavaScript(script) as? [String: String],
               let name = value["name"], !name.isEmpty,
-              let code = value["code"], code.count == 7, code.allSatisfy(\.isNumber) else {
+              let code = value["code"],
+              ((code.count == 7 && code.allSatisfy(\.isNumber))
+                || (value["esr"]?.count == 6 && value["esr"]?.allSatisfy(\.isNumber) == true)) else {
             error = "Введите название в поле «Откуда» и выберите станцию из подсказок БЖД."
             return nil
         }

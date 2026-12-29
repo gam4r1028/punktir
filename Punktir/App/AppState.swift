@@ -945,7 +945,7 @@ final class AppState: ObservableObject {
             if userInitiated { showToast("Не найдены выбранные станции", icon: "exclamationmark.triangle.fill") }
             return
         }
-        guard !origin.expressCode.isEmpty, !destination.expressCode.isEmpty, origin.id != destination.id else {
+        guard origin.hasScheduleCode, destination.hasScheduleCode, origin.id != destination.id else {
             scheduleRefreshError = "Для выбранных станций не заполнены экспресс-коды."
             if userInitiated { showToast("Заполните экспресс-коды станций в настройках", icon: "exclamationmark.triangle.fill") }
             return
@@ -1519,8 +1519,12 @@ final class AppState: ObservableObject {
     /// Коды приходят только из выбранной пользователем станции официальной формы.
     /// Неизвестные координаты сохраняются как 0,0 и не используются как GPS-точка.
     func rememberOfficialStation(name: String, code: String, esr: String?) -> Station {
-        if let existing = allStations.first(where: { $0.expressCode == code }) { return existing }
-        let station = Station(id: "rw-\(code)", name: name, expressCode: code,
+        if let existing = allStations.first(where: {
+            !code.isEmpty ? $0.expressCode == code
+                : ($0.expressCode.isEmpty && !(esr ?? "").isEmpty && $0.esrCode == esr)
+        }) { return existing }
+        let key = code.isEmpty ? "esr-\(esr ?? "")" : code
+        let station = Station(id: "rw-\(key)", name: name, expressCode: code,
                               esrCode: esr, latitude: 0, longitude: 0, city: name, isCustom: true)
         customStations.append(station)
         persist()

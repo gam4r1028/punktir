@@ -75,6 +75,7 @@ struct CompanionTabView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
+        .background(AppBackground())
         .refreshable {
             appState.reconcilePhases()
         }
@@ -97,6 +98,7 @@ struct CompanionTabView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
+        .background(AppBackground())
     }
 
     // MARK: - Hero
@@ -148,18 +150,15 @@ struct CompanionTabView: View {
     // MARK: - Sections
 
     private var sectionPicker: some View {
-        FlowLayout(spacing: 8) {
+        Picker("Раздел", selection: $section) {
             ForEach(CompanionSection.allCases) { item in
-                FilterChip(
-                    title: item.title,
-                    icon: item.icon,
-                    isSelected: section == item,
-                    tint: section == item ? tint(for: item) : Theme.accent
-                ) {
-                    select(item)
-                }
-                .accessibilityIdentifier("companion.section.\(item.rawValue)")
+                Text(item.title).tag(item)
+                    .accessibilityIdentifier("companion.section.\(item.rawValue)")
             }
+        }
+        .pickerStyle(.segmented)
+        .onChange(of: section) { _, _ in
+            Haptics.selection(enabled: appState.settings.hapticsEnabled)
         }
     }
 

@@ -68,93 +68,41 @@ struct BudgetSectionView: View {
     // MARK: - Summary
 
     private func summaryCard(trip: Trip, summary: BudgetSummary) -> some View {
-        CardShell(padding: 18, tint: (summary.isOverBudget ? Theme.danger : Theme.positive).opacity(0.35)) {
-            VStack(alignment: .leading, spacing: 14) {
-                SectionHeader(
-                    title: "Бюджет поездки",
-                    subtitle: "Общий бюджет можно менять на любом этапе — маршрут и напоминания не изменятся",
-                    icon: "banknote.fill"
-                )
-
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(summary.isOverBudget ? "ПЕРЕРАСХОД С УЧЁТОМ ПЛАНОВ" : "СВОБОДНО С УЧЁТОМ ПЛАНОВ")
-                            .font(.system(size: 10, weight: .bold, design: .rounded))
-                            .tracking(0.8)
-                            .foregroundStyle(Theme.textTertiary)
-                        Text(Money.format(summary.isOverBudget ? -summary.available : summary.available))
-                            .font(.system(.largeTitle, design: .rounded, weight: .heavy))
-                            .foregroundStyle(summary.isOverBudget ? Theme.danger : Theme.positive)
-                            .monospacedDigit()
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.6)
-                            .accessibilityIdentifier("budget.available")
-                    }
-                    Spacer(minLength: 6)
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text("Бюджет")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(Theme.textSecondary)
-                        Text(Money.format(summary.total))
-                            .font(.system(.title3, design: .rounded, weight: .heavy))
-                            .foregroundStyle(Theme.textPrimary)
-                            .monospacedDigit()
-                    }
-                }
-
-                VStack(alignment: .leading, spacing: 6) {
-                    BudgetProgressBar(
-                        spentShare: summary.spentShare,
-                        plannedShare: summary.plannedShare,
-                        isOverBudget: summary.isOverBudget
-                    )
-                    HStack(spacing: 10) {
-                        legendDot(title: "Потрачено", value: Money.format(summary.spent), color: Theme.accent)
-                        if summary.planned > 0 {
-                            legendDot(title: "Подарки в плане", value: Money.format(summary.planned), color: Theme.violet)
-                        }
-                    }
-                }
-
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 10)], spacing: 10) {
-                    StatTile(title: "Потрачено", value: Money.format(summary.spent), icon: "cart.fill", tint: Theme.accent)
-                    StatTile(title: "Осталось", value: Money.format(summary.remaining), icon: "wallet.pass.fill", tint: summary.remaining < 0 ? Theme.danger : Theme.positive)
-                    StatTile(title: "Билеты", value: Money.format(summary.tickets), icon: "ticket.fill", tint: Theme.violet)
-                    StatTile(title: "Подарки в плане", value: Money.format(summary.planned), icon: "gift.fill", tint: Theme.warning)
-                }
-
-                if summary.isOverBudget {
-                    NoticeBanner(
-                        text: "Расходы и запланированные подарки превышают бюджет на \(Money.format(-summary.available)). Можно увеличить бюджет или пересмотреть планы.",
-                        icon: "exclamationmark.triangle.fill",
-                        tint: Theme.danger
-                    )
-                }
-
-                HStack(spacing: 10) {
-                    Button {
+        CardShell(padding: 22) {
+            VStack(alignment: .leading, spacing: 18) {
+                HStack {
+                    Text(summary.isOverBudget ? "Перерасход" : "Можно потратить")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Изменить") {
                         budgetTarget = BudgetEditorTarget(tripID: tripID, currentBudget: trip.budgetTotal)
-                    } label: {
-                        Label("Изменить бюджет", systemImage: "slider.horizontal.3")
-                            .frame(maxWidth: .infinity)
                     }
-                    .secondaryAction()
+                    .font(.subheadline)
                     .accessibilityIdentifier("budget.edit")
-
-                    Button {
-                        expenseTarget = ExpenseEditorTarget(tripID: tripID, expense: nil)
-                    } label: {
-                        Label("Добавить расход", systemImage: "plus.circle.fill")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .prominentAction()
-                    .accessibilityIdentifier("companion.expense.add")
                 }
-
-                Text("Свободно = бюджет − все фактические расходы − запланированные подарки, по которым ещё нет расхода. Осталось = бюджет − фактические расходы.")
-                    .font(.caption2)
-                    .foregroundStyle(Theme.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(Money.format(abs(summary.available)))
+                    .font(.system(.largeTitle, design: .rounded, weight: .semibold))
+                    .foregroundStyle(summary.isOverBudget ? Theme.danger : Theme.textPrimary)
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
+                    .accessibilityIdentifier("budget.available")
+                BudgetProgressBar(spentShare: summary.spentShare, plannedShare: summary.plannedShare,
+                                  isOverBudget: summary.isOverBudget)
+                HStack {
+                    Text("Потрачено \(Money.format(summary.spent))")
+                    Spacer()
+                    Text("из \(Money.format(summary.total))")
+                }.font(.caption).foregroundStyle(.secondary)
+                if summary.planned > 0 {
+                    Text("В планах на подарки — \(Money.format(summary.planned))")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Button {
+                    expenseTarget = ExpenseEditorTarget(tripID: tripID, expense: nil)
+                } label: {
+                    Label("Добавить расход", systemImage: "plus").frame(maxWidth: .infinity)
+                }
+                .prominentAction()
+                .accessibilityIdentifier("companion.expense.add")
             }
         }
     }

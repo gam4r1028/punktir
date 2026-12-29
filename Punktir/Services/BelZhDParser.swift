@@ -32,6 +32,8 @@ struct RouteFetchRequest: Hashable {
     let fromExpressCode: String
     let toExpressCode: String
     let url: URL
+    var fromESRCode: String? = nil
+    var toESRCode: String? = nil
 }
 
 struct RawParsedFare: Codable, Hashable {

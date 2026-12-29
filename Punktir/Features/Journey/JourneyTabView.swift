@@ -705,82 +705,21 @@ struct JourneyTabView: View {
 
     private func notAccompaniedContent(_ trip: Trip) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack(spacing: 10) {
-                        Image(systemName: trip.phase.icon)
-                            .font(.system(size: 20, weight: .bold))
-                            .foregroundStyle(.white)
-                            .frame(width: 46, height: 46)
-                            .background(Color.white.opacity(0.16), in: Circle())
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("СОПРОВОЖДЕНИЕ ПОЕЗДКИ")
-                                .font(.system(size: 11, weight: .bold, design: .rounded))
-                                .tracking(1.1)
-                                .foregroundStyle(.white.opacity(0.72))
-                            Text(trip.phase.title)
-                                .font(.system(.title2, design: .rounded, weight: .heavy))
-                                .foregroundStyle(.white)
-                        }
+            VStack(alignment: .leading, spacing: 24) {
+                Text("В пути").font(.largeTitle.weight(.bold))
+                ContentUnavailableView {
+                    Label(trip.selectedRoute == nil ? "Выберите поезда" : "Маршрут готов", systemImage: "tram")
+                } description: {
+                    Text("После подтверждения билетов здесь появятся этап поездки и время до следующего события.")
+                } actions: {
+                    Button(trip.selectedRoute == nil ? "К маршруту" : "Подтвердить билеты") {
+                        appState.selectedTab = .route
                     }
-                    Text(trip.title)
-                        .font(.system(.headline, design: .rounded, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.92))
-                    Text(trip.phase.explanatoryText)
-                        .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.84))
-                        .fixedSize(horizontal: false, vertical: true)
+                    .prominentAction()
+                    .accessibilityIdentifier("journey.goToRoute")
                 }
-                .padding(18)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.heroGradient, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
-                }
-
-                CardShell(padding: 16) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        SectionHeader(
-                            title: trip.selectedRoute == nil ? "Сначала выберите маршрут" : "Подтвердите покупку билетов",
-                            subtitle: trip.selectedRoute == nil
-                                ? "Сопровождение, GPS-сопоставление, напоминания и Live Activity включаются после выбора маршрута и подтверждения билетов."
-                                : "Маршрут выбран. Когда билеты будут у вас на руках, подтвердите покупку — приложение учтёт расход, настроит напоминания и запустит Live Activity.",
-                            icon: "tram.fill"
-                        )
-                        VStack(alignment: .leading, spacing: 8) {
-                            stepRow(number: 1, title: "Выберите маршрут туда и обратно", done: trip.selectedRoute != nil)
-                            stepRow(number: 2, title: "Подтвердите покупку билетов", done: trip.ticketPurchased)
-                            stepRow(number: 3, title: "Сопровождение, GPS, напоминания и Live Activity", done: false)
-                        }
-                        Button {
-                            appState.selectedTab = .route
-                        } label: {
-                            Label(trip.selectedRoute == nil ? "К выбору маршрута" : "К подтверждению билетов", systemImage: "arrow.right.circle.fill")
-                                .frame(maxWidth: .infinity)
-                        }
-                        .prominentAction()
-                        .accessibilityIdentifier("journey.goToRoute")
-                    }
-                }
-
-                CardShell(padding: 16) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        SectionHeader(title: "Что появится здесь", icon: "sparkles")
-                        featureRow(icon: "clock.fill", title: "Живой обратный отсчёт", text: "До отправления, пересадки, возвращения на вокзал и прибытия домой.")
-                        featureRow(icon: "location.fill", title: "GPS-сопоставление", text: "Ближайшая станция, следующая станция и расстояние до неё — без отправки координат в сеть.")
-                        featureRow(icon: "rectangle.topthird.inset.filled", title: "Live Activity", text: "Текущий этап и обратный отсчёт на экране блокировки и в Dynamic Island.")
-                        featureRow(icon: "checklist", title: "Ручные отметки", text: "Если событие произошло раньше или позже расписания, отметьте его одной кнопкой.")
-                    }
-                }
-            }
-            .padding(.horizontal, 18)
-            .padding(.top, 14)
-            .padding(.bottom, 28)
-            .frame(maxWidth: 700)
-            .frame(maxWidth: .infinity)
-        }
-        .scrollIndicators(.hidden)
+            }.padding(20)
+        }.background(AppBackground())
     }
 
     private func stepRow(number: Int, title: String, done: Bool) -> some View {
