@@ -78,7 +78,8 @@ enum ScheduleMerger {
             method: .web,
             fetchedAt: result.fetchedAt,
             note: note,
-            segments: merged
+            segments: merged,
+            parserRevision: ScheduleDataPolicy.parserRevision
         )
 
         let banner: String

@@ -115,7 +115,7 @@ struct SettingsView: View {
         case .resetSchedule:
             return Alert(
                 title: Text("Сбросить расписание?"),
-                message: Text("Сохранённый снимок, кэш и история обновлений будут заменены встроенным ручным снимком расписания. Поездки, выбранные маршруты и бюджет не изменятся. Перед покупкой билетов проверьте расписание на pass.rw.by."),
+                message: Text("Кэш расписания будет очищен. Для нового поиска понадобится загрузить поезда с БЖД. Сохранённые поездки и билеты останутся."),
                 primaryButton: .destructive(Text("Сбросить")) {
                     appState.clearScheduleCache()
                     Haptics.notify(enabled: appState.settings.hapticsEnabled, type: .warning)

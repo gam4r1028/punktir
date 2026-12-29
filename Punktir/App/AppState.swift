@@ -99,7 +99,7 @@ final class AppState: ObservableObject {
     let notificationService: NotificationService
     private let belZhDService: BelZhDService
     private let bundledStations: [Station]
-    private let bundledSnapshot: ScheduleSnapshot
+    private let emptySnapshot: ScheduleSnapshot
 
     private var cancellables = Set<AnyCancellable>()
     private var autoRefreshTask: Task<Void, Never>?
@@ -119,7 +119,7 @@ final class AppState: ObservableObject {
         self.notificationService = NotificationService()
         self.belZhDService = BelZhDService()
         self.bundledStations = BundledResources.loadStations()
-        self.bundledSnapshot = BundledResources.loadSnapshot()
+        self.emptySnapshot = ScheduleDataPolicy.empty
 
         var loaded = PersistedState()
         var loadError: String?
@@ -132,6 +132,9 @@ final class AppState: ObservableObject {
         self.trips = loaded.trips.map { trip in
             var copy = trip
             copy.selectedRoute = trip.selectedRoute.map(SelectedRouteReconciler.cached)
+            if copy.selectedRoute != nil, loaded.schedule?.parserRevision != ScheduleDataPolicy.parserRevision {
+                copy.scheduleWarning = "Маршрут сохранён старой версией. Загрузите расписание БЖД, чтобы проверить поезда."
+            }
             return copy
         }
         self.activeTripID = loaded.activeTripID ?? loaded.trips.first?.id
@@ -143,7 +146,7 @@ final class AppState: ObservableObject {
         if let saved = Self.normalizePersistedSchedule(loaded.schedule), !saved.segments.isEmpty {
             self.schedule = saved
         } else {
-            self.schedule = bundledSnapshot
+            self.schedule = emptySnapshot
         }
 
         let isUITesting = ProcessInfo.processInfo.arguments.contains("-uiTesting")
@@ -183,18 +186,7 @@ final class AppState: ObservableObject {
     }
 
     private static func normalizePersistedSchedule(_ snapshot: ScheduleSnapshot?) -> ScheduleSnapshot? {
-        guard var snapshot else { return nil }
-        // После перезапуска данные прошлой сессии — это кэш, а не live.
-        snapshot.segments = snapshot.segments.map { segment in
-            var copy = segment
-            if copy.dataStatus == .live { copy.dataStatus = .cached }
-            return copy
-        }
-        if snapshot.status == .live {
-            snapshot.status = .cached
-            snapshot.note = "Сохранённый кэш прошлой сессии. Обновите расписание, чтобы получить актуальные данные."
-        }
-        return snapshot
+        ScheduleDataPolicy.restore(snapshot)
     }
 
     private func bootstrapAsyncState() async {
@@ -1050,13 +1042,13 @@ final class AppState: ObservableObject {
         isRestoring = true
         let hadHistory = !updateHistory.isEmpty
         _ = hadHistory
-        schedule = bundledSnapshot
+        schedule = emptySnapshot
         refreshBanner = nil
         scheduleRefreshError = nil
         isRestoring = false
         persist()
         Task { await belZhDService.clearWebsiteData() }
-        showToast("Расписание сброшено к встроенному снимку", icon: "arrow.counterclockwise.circle.fill")
+        showToast("Кэш очищен. Загрузите расписание с БЖД.", icon: "arrow.counterclockwise.circle.fill")
     }
 
     // MARK: - Expenses
@@ -1645,6 +1637,9 @@ final class AppState: ObservableObject {
             trips = decoded.trips.map { trip in
                 var copy = trip
                 copy.selectedRoute = trip.selectedRoute.map(SelectedRouteReconciler.cached)
+                if copy.selectedRoute != nil, decoded.schedule?.parserRevision != ScheduleDataPolicy.parserRevision {
+                    copy.scheduleWarning = "Маршрут сохранён старой версией. Загрузите расписание БЖД, чтобы проверить поезда."
+                }
                 return copy
             }
             activeTripID = activeID
@@ -1652,9 +1647,7 @@ final class AppState: ObservableObject {
             customStations = decoded.customStations
             updateHistory = decoded.updateHistory
             onboardingCompleted = true
-            if let normalizedSchedule, !normalizedSchedule.segments.isEmpty {
-                schedule = normalizedSchedule
-            }
+            schedule = normalizedSchedule ?? emptySnapshot
             if !hadTrips { selectedTab = .route }
             isRestoring = false
 
@@ -1674,7 +1667,7 @@ final class AppState: ObservableObject {
         trips = []
         activeTripID = nil
         settings = .default
-        schedule = bundledSnapshot
+        schedule = emptySnapshot
         customStations = []
         updateHistory = []
         onboardingCompleted = false

@@ -163,25 +163,14 @@ private struct WidgetTransitLine: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            GeometryReader { proxy in
-                let usable = max(0, proxy.size.width - 10)
-                let clamped = min(1, max(0, progress))
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(tint.opacity(0.25))
-                        .frame(height: 4)
-                    Capsule()
-                        .fill(tint)
-                        .frame(width: max(4, usable * clamped), height: 4)
-                    Circle()
-                        .fill(tint)
-                        .frame(width: 10, height: 10)
-                        .overlay(Circle().stroke(Color.black.opacity(0.3), lineWidth: 1))
-                        .offset(x: usable * clamped)
+            Group {
+                if let startDate, let endDate, endDate > startDate {
+                    ProgressView(timerInterval: startDate...endDate, countsDown: false).labelsHidden()
+                } else {
+                    ProgressView(value: min(1, max(0, progress)))
                 }
-                .frame(maxHeight: .infinity, alignment: .center)
             }
-            .frame(height: 12)
+            .tint(tint).frame(height: 12)
 
             HStack(alignment: .top, spacing: 6) {
                 VStack(alignment: .leading, spacing: 1) {
@@ -372,6 +361,7 @@ struct PunktirLiveActivityView: View {
                     progress: state.lineProgress,
                     tint: tint
                 )
+                Text("Положение по расписанию").font(.caption2).foregroundStyle(.secondary)
             } else {
                 ProgressView(value: min(1, max(0, state.progress)))
                     .progressViewStyle(.linear)
@@ -422,6 +412,7 @@ struct PunktirLiveActivityWidget: Widget {
             PunktirLiveActivityView(context: context)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
+                .activityBackgroundTint(context.state.tone.widgetColor.opacity(0.14))
                 .widgetURL(tripDeepLink(context.attributes.tripID))
         } dynamicIsland: { context in
             let state = context.state
@@ -541,11 +532,8 @@ struct PunktirLiveActivityWidget: Widget {
                         .frame(maxWidth: 48)
                         .accessibilityLabel("Прибытие в \(WidgetFormat.time(arrival))")
                 } else if state.isCountdownStyle {
-                    Text(WidgetFormat.compactCountdown(until: state.timerDate))
-                        .font(.system(.caption2, design: .rounded, weight: .bold))
-                        .foregroundStyle(tint)
-                        .monospacedDigit()
-                        .lineLimit(1)
+                    WidgetCountdownText(target: state.timerDate, placeholder: "Сейчас",
+                                        font: .system(.caption2, design: .rounded, weight: .bold), color: tint)
                         .frame(maxWidth: 48)
                         .accessibilityLabel(state.countdownCaption)
                 } else {

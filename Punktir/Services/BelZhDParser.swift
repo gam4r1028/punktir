@@ -146,6 +146,12 @@ enum BelZhDParser {
                 continue
             }
             guard durationMinutes > 0 else { continue }
+            if let arrMinutes = parseTimeMinutes(row.arr) {
+                let clockDuration = (arrMinutes - depMinutes + 24 * 60) % (24 * 60)
+                guard durationMinutes % (24 * 60) == clockDuration else {
+                    throw BelZhDError.unrecognizedPage
+                }
+            }
             let arrival = departure.addingTimeInterval(TimeInterval(durationMinutes * 60))
 
             var fares: [FareOption] = []
@@ -213,7 +219,7 @@ enum BelZhDParser {
                 sourceURL: request.url.absoluteString
             ))
         }
-        if result.isEmpty, page.notFound != true {
+        if result.count != page.rows.count || (result.isEmpty && page.notFound != true) {
             throw BelZhDError.unrecognizedPage
         }
         return result

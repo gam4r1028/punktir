@@ -40,6 +40,7 @@ struct ScheduleSnapshot: Codable, Hashable {
     var fetchedAt: Date
     var note: String
     var segments: [TrainSegment]
+    var parserRevision: Int? = nil
 
     init(
         schemaVersion: Int = 1,
@@ -49,7 +50,8 @@ struct ScheduleSnapshot: Codable, Hashable {
         method: DataOriginMethod = .bundled,
         fetchedAt: Date = Date(),
         note: String = "",
-        segments: [TrainSegment] = []
+        segments: [TrainSegment] = [],
+        parserRevision: Int? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.source = source
@@ -59,6 +61,7 @@ struct ScheduleSnapshot: Codable, Hashable {
         self.fetchedAt = fetchedAt
         self.note = note
         self.segments = segments
+        self.parserRevision = parserRevision
     }
 
     var pairs: Set<SchedulePairKey> {
