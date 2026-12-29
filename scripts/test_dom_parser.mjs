@@ -85,3 +85,15 @@ test('an explicit empty message and a browser challenge are distinct', () => {
   assert.equal(result.looksLikeChallenge, true);
   assert.equal(result.notFound, false);
 });
+
+test('real public page captured on 2026-12-29 retains both advertised trains', () => {
+  const html = readFileSync(new URL('./fixtures/rw-svetlogorsk-gomel-2026-12-30.html', import.meta.url), 'utf8');
+  const rows = parse(html).rows;
+  assert.deepEqual(rows.map(row => row.number), ['605Б', '622Б']);
+  assert.deepEqual(rows.map(row => [row.dep, row.arr, row.durationMin]),
+    [['01:19', '06:00', 281], ['04:17', '07:29', 192]]);
+  assert.equal(rows[0].fares[0].price, 14.79);
+  assert.equal(rows[0].fares[0].seats, 15);
+  assert.equal(rows[0].fares[1].seats, 11);
+  assert.equal(rows[1].fares.length, 4);
+});

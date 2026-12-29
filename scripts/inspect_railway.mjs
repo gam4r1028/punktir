@@ -29,6 +29,10 @@ try {
     return url.hostname === 'pass.rw.by' && !/security|captcha|challenge/i.test(url.pathname);
   });
   await writeFile(new URL('station-form-contract.json', directory), JSON.stringify({ forms, scripts }, null, 2));
+  const appScript = scripts.find(src => new URL(src).pathname.endsWith('/app.min.js'));
+  if (appScript) {
+    await writeFile(new URL('public-app-script.js', directory), await get(appScript));
+  }
   dom.window.close();
 
   const url = new URL('https://pass.rw.by/ru/route/');
@@ -40,7 +44,7 @@ try {
   const script = source.match(/static let domParserScript = #"""\r?\n([\s\S]*?)\r?\n\s*"""#/)[1];
   const parsed = JSON.parse(page.window.eval(script));
   report.route = { url: url.toString(), title: page.window.document.title,
-    detectedRows: page.window.document.querySelectorAll('.sch-table__row').length,
+    detectedRows: page.window.document.querySelectorAll('.sch-table__row[data-train-number]').length,
     parsedRows: parsed.rows.length, notFound: parsed.notFound, challenge: parsed.looksLikeChallenge,
     sourceError: parsed.sourceError };
   if (parsed.rows.length && !parsed.looksLikeChallenge) {
